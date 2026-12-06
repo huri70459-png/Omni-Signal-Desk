@@ -1,0 +1,81 @@
+#### Overall Progress
+
+#### Planning
+
+Completed
+
+#### Design
+
+Completed
+
+#### Development
+
+#### Testing
+
+Waiting
+
+#### Projected Launch Date
+
+Friday, December 15
+
+## 212 Days
+
+#### Revenue on Projects
+
+### Revenue
+
+KPI VALUE
+
+#### 26.15K
+
+TARGET
+
+#### 24.30K
+
+#### 75.00 %
+
+OF TARGET
+
+PROJECT
+
+#### Total Hours on Projects
+
+### Hours
+
+KPI VALUE
+
+#### 296.00
+
+TARGET
+
+#### 273.00
+
+#### 75.00 %
+
+OF TARGET
+
+PROJECT
+
+#### Project Budget
+
+Total Budget
+
+### $52,000
+
+Remaining
+
+### $7,740
+
+Currently
+
+### 8.2% Over Target
+
+#### Overdue Tasks
+
+| Overdue | Task | Deadline | Employee | 
+|---|---|---|---|
+| 1 Day | Status Update | 2021-08-15 | Paula | 
+| 4 Day | Finish UX Optimizations | 2021-08-12 | Catherine | 
+| 10 Days | Configure Mobile View | 2021-08-06 | Nancy | 
+| 24 Day | Database Connections | 2021-08-23 | Georg | 
+| 26 Day | Database Live | 2021-08-28 | Georg |
