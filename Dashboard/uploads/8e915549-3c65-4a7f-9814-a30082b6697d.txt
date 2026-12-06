@@ -1,0 +1,33 @@
+## Command Palette
+
+Search for a command to run...
+
+Companies
+
+0 customers
+
+People
+
+Contacts across all accounts
+
+Open pipeline
+
+0 open opportunities
+
+Won (last 12 months)
+
+0 closed deals
+
+New companies, people and opportunities by month
+
+The account base by lifecycle stage
+
+Every opportunity, open and closed
+
+Calls, emails and record updates logged
+
+Open tasks in this window
+
+Total across 0 accounts with ARR recorded
+
+Events across every record

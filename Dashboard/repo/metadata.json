@@ -1,0 +1,6 @@
+{
+  "name": "CORTEX Admin — ULTRON Mission Control",
+  "description": "Interactive mission-control dashboard with realtime analytics, project management, CRM pipeline board, command palette, control deck, item catalogue and regional insights.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
