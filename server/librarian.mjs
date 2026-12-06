@@ -15,6 +15,8 @@ import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { randomUUID, createHash } from "node:crypto";
 import path from "node:path";
 import { collectTelemetry, sseFrame } from "./telemetry.mjs";
+import { createTask, listTasks, updateTask } from "./tasks.mjs";
+import { runAgent } from "./agent.mjs";
 
 const PORT = Number(process.env.LIBRARIAN_PORT || 4319);
 const HOST = process.env.LIBRARIAN_HOST || "127.0.0.1";
@@ -35,6 +37,8 @@ const MAX_OUTPUT_TOKENS = 1200;
 const OLLAMA_EMBED_MODEL = process.env.OLLAMA_EMBED_MODEL || "nomic-embed-text";
 const TELEMETRY_INTERVAL_MS = Math.max(500, Number(process.env.TELEMETRY_INTERVAL_MS || 2000));
 const E2B_API_KEY = process.env.E2B_API_KEY || "";
+const E2B_TEMPLATE_ID = process.env.E2B_TEMPLATE_ID || "";
+const ORCHESTRATOR_MODEL = process.env.ORCHESTRATOR_MODEL || process.env.OLLAMA_MODEL || "qwen3:8b";
 const MAX_EMBED_CHARS = 4000;
 const EMBED_LIMIT_PER_MINUTE = 120;
 const TRACE_DIR = path.resolve(process.cwd(), ".librarian");
@@ -209,6 +213,42 @@ function unit(vector) {
   for (const value of vector) norm += value * value;
   norm = Math.sqrt(norm) || 1;
   return vector.map((value) => value / norm);
+}
+
+async function orchestratorChat(user) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 45_000);
+  try {
+    const response = await fetch(`${OLLAMA_URL}/api/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: ORCHESTRATOR_MODEL,
+        stream: false,
+        options: { temperature: 0.3, num_predict: 600 },
+        messages: [{ role: "user", content: user }],
+      }),
+    });
+    if (!response.ok) throw new Error(`Ollama answered ${response.status}`);
+    const data = await response.json();
+    return data.message?.content ?? "";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function startE2bSandbox({ plan }) {
+  if (!E2B_TEMPLATE_ID) throw new Error("E2B_TEMPLATE_ID is not set");
+  const response = await fetch("https://api.e2b.dev/sandboxes", {
+    method: "POST",
+    headers: { "content-type": "application/json", "X-API-Key": E2B_API_KEY },
+    signal: AbortSignal.timeout(10_000),
+    body: JSON.stringify({ templateID: E2B_TEMPLATE_ID, metadata: { plan: plan.slice(0, 500) } }),
+  });
+  if (!response.ok) throw new Error(`E2B answered ${response.status}`);
+  const data = await response.json();
+  return { sandboxId: data.sandboxID || data.sandboxId || null };
 }
 
 async function callOllamaEmbed(text) {
@@ -471,7 +511,10 @@ const server = createServer(async (req, res) => {
       if (closed) return;
       try {
         const event = await collectTelemetry({ ollamaUrl: OLLAMA_URL, e2bKey: E2B_API_KEY });
-        if (!closed) res.write(sseFrame(event));
+        if (!closed) {
+          res.write(sseFrame(event));
+          res.write(sseFrame({ type: "AGENT_TASK_UPDATE", payload: { tasks: listTasks() } }));
+        }
       } catch {
         if (!closed) res.write(sseFrame({ type: "TELEMETRY_ERROR", payload: { message: "probe failed" } }));
       }
@@ -479,6 +522,38 @@ const server = createServer(async (req, res) => {
     };
     await tick();
     return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/orchestrator") {
+    if (!originAllowed(req)) {
+      return json(res, 403, { error: "Origin not allowed. Set LIBRARIAN_ALLOWED_ORIGINS for other hosts." });
+    }
+    if (!String(req.headers["content-type"] || "").includes("application/json")) {
+      return json(res, 415, { error: "Use content-type: application/json." });
+    }
+    let body;
+    try {
+      body = JSON.parse(await readBody(req));
+    } catch {
+      return json(res, 400, { error: "Invalid JSON body." });
+    }
+    const query = typeof body?.query === "string" ? body.query.trim() : "";
+    if (!query || query.length > 2000) {
+      return json(res, 400, { error: "query must be 1-2000 characters." });
+    }
+    const taskId = `task_${Date.now().toString(36)}_${randomUUID().slice(0, 8)}`;
+    createTask({ id: taskId, prompt: query });
+    void runAgent(taskId, query, {
+      chat: orchestratorChat,
+      e2bKey: E2B_API_KEY,
+      createSandbox: startE2bSandbox,
+    }).catch((error) => {
+      updateTask(taskId, { status: "Failed", error: error?.message || String(error) });
+    });
+    return json(res, 202, {
+      taskId,
+      response: `Omni-Signal Orchestrator started for "${query.slice(0, 120)}". Open the Command Deck to watch it.`,
+    });
   }
 
   if (req.method === "POST" && url.pathname === "/propose") {

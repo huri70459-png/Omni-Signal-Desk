@@ -2398,6 +2398,24 @@ window.addEventListener('message',event=>{
   renderRealSys(message.payload||{});
 });
 
+/* agent runs: log each real status change into the activity feed */
+const AGENT_SEEN=new Map();
+function renderAgentTasks(tasks){
+  (Array.isArray(tasks)?tasks:[]).forEach(task=>{
+    const key=task.id+'@'+task.status;
+    if(AGENT_SEEN.get(task.id)===key)return;
+    AGENT_SEEN.set(task.id,key);
+    const why=task.error?` — ${task.error}`:(task.detail?` — ${task.detail}`:'');
+    logAct('note','Orchestrator',`${task.status}: ${task.prompt.slice(0,90)}${why}`);
+    if(task.status==='Deployed')toast('Agent plan ready: '+task.prompt.slice(0,60));
+  });
+}
+window.addEventListener('message',event=>{
+  const message=event.data||{};
+  if(message.type!=='AGENT_TASK_UPDATE'||!BRIDGED)return;
+  renderAgentTasks(message.payload&&message.payload.tasks);
+});
+
 startLive();
 initUltrons();
 })();
