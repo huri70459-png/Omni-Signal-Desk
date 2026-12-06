@@ -1,6 +1,8 @@
-import { noteText, tokenize } from "./brain";
-import { parseRelative } from "./memory";
+import { expandTerms, hashString, noteText, tokenize } from "./text";
+import { ageDays } from "./time";
+import { EMBED_DIM, hashedEmbed, hashedProvider, type AsyncEmbeddingProvider, type EmbeddingProvider } from "./embeddings";
 import type { Note, NoteType } from "./types";
+import { STORE_KEYS } from "./store";
 
 /**
  * Local hybrid retrieval.
@@ -9,9 +11,12 @@ import type { Note, NoteType } from "./types";
  * deterministic hashed n-gram embedding (no network, no key). The two rank
  * lists are fused with reciprocal rank fusion, and business boosts (recency,
  * link popularity) are applied last so they can only reorder close calls.
+ *
+ * This is the only ranking path. `askBrain` and `suggestLinks` call
+ * `searchIndexed` instead of carrying scoring loops of their own.
  */
 
-export const EMBED_DIM = 1024;
+export { EMBED_DIM };
 const RRF_K = 10;
 const BM25_K1 = 1.2;
 const BM25_B = 0.72;
@@ -28,14 +33,24 @@ export type IndexedChunk = {
   fingerprint: string;
 };
 
+/** Graph statistics computed once per build, so no hit re-scans the notes. */
+export type IndexStats = {
+  inbound: Map<string, number>;
+  maxInbound: number;
+  maxDegree: number;
+};
+
 export type SearchIndex = {
   chunks: IndexedChunk[];
   byNote: Map<string, IndexedChunk[]>;
   df: Map<string, number>;
   avgLength: number;
   noteFingerprints: Map<string, string>;
+  stats: IndexStats;
   builtAt: number;
   incremental: { reused: number; rebuilt: number };
+  /** Query embedder for the space the chunk vectors came from. */
+  embedQuery?: (text: string) => Float32Array;
 };
 
 export type SearchHit = {
@@ -45,8 +60,17 @@ export type SearchHit = {
   lexicalRank: number | null;
   vectorRank: number | null;
   matched: string[];
+  weak: boolean;
   reason: string;
 };
+
+export function describeMatch(matched: string[]): { reason: string; weak: boolean } {
+  if (matched.length === 0) return { reason: "Weak match — no shared terms", weak: true };
+  return {
+    reason: `Shared terms: ${matched.slice(0, 3).map((term) => `“${term}”`).join(", ")}`,
+    weak: false,
+  };
+}
 
 export type SearchOptions = {
   limit?: number;
@@ -61,33 +85,36 @@ export type RankingWeights = { lexical: number; vector: number; vectorFloor: num
 
 export const DEFAULT_WEIGHTS: RankingWeights = {
   lexical: 1,
-  vector: 1,
+  vector: 0.9,
   vectorFloor: 0.24,
   rrfK: RRF_K,
 };
 
-export type JudgedQuery = { query: string; relevant: Record<string, number> };
+export type JudgedQuery = {
+  query: string;
+  relevant: Record<string, number>;
+  types?: NoteType[];
+  includeInbox?: boolean;
+};
 
 /* ---------- fingerprints ---------- */
 
-export function hashString(text: string, seed = 0x811c9dc5): number {
-  let h = seed >>> 0;
-  for (let i = 0; i < text.length; i += 1) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h >>> 0;
-}
-
+/**
+ * Identity of the indexed text. Raw markdown is the source of truth: two notes
+ * can render to the same body while differing in frontmatter or formatting, and
+ * that difference must still reindex. Notes without raw (synthesised or seeded)
+ * fall back to their rendered fields.
+ */
 export function noteFingerprint(note: Note): string {
+  const source = note.raw ? note.raw : note.body.join("\n\n");
   const text = [
-    note.id,
-    note.title,
+    source,
+    String(note.updatedAt ?? note.updated),
     note.type,
+    note.title,
     note.summary,
-    note.updated,
     note.links.join(","),
-    ...note.body,
+    JSON.stringify(note.meta ?? {}),
   ].join("\u0001");
   return `${hashString(text).toString(36)}-${text.length.toString(36)}`;
 }
@@ -137,28 +164,16 @@ export function chunkNote(note: Note): RawChunk[] {
 
 /** Deterministic hashed unigram + bigram embedding, L2 normalised. */
 export function embed(text: string): Float32Array {
-  const vector = new Float32Array(EMBED_DIM);
-  const words = tokenize(text);
-  const add = (token: string, weight: number) => {
-    const h = hashString(token);
-    const index = h % EMBED_DIM;
-    const sign = (h >>> 31) === 0 ? 1 : -1;
-    vector[index] += sign * weight;
-  };
-  for (let i = 0; i < words.length; i += 1) {
-    add(words[i], 1);
-    if (i + 1 < words.length) add(`${words[i]}_${words[i + 1]}`, 0.6);
-  }
-  let norm = 0;
-  for (let i = 0; i < EMBED_DIM; i += 1) norm += vector[i] * vector[i];
-  norm = Math.sqrt(norm) || 1;
-  for (let i = 0; i < EMBED_DIM; i += 1) vector[i] /= norm;
-  return vector;
+  return hashedEmbed(text, EMBED_DIM);
 }
 
 export function cosine(a: Float32Array, b: Float32Array): number {
+  // Vectors from different embedding spaces share no axes: comparing the
+  // overlapping prefix would score noise, so the pair simply has no similarity.
+  if (a.length !== b.length) return 0;
+  const length = a.length;
   let dot = 0;
-  for (let i = 0; i < EMBED_DIM; i += 1) dot += a[i] * b[i];
+  for (let i = 0; i < length; i += 1) dot += a[i] * b[i];
   return dot;
 }
 
@@ -168,9 +183,21 @@ function countsOf(text: string): Map<string, number> {
   return counts;
 }
 
-function buildChunk(note: Note, raw: RawChunk, position: number): IndexedChunk {
-  const text = `${note.title} ${raw.heading} ${raw.text}`;
+type ChunkDraft = { note: Note; raw: RawChunk; position: number; text: string };
+
+function chunkDrafts(note: Note): ChunkDraft[] {
+  return chunkNote(note).map((raw, position) => ({
+    note,
+    raw,
+    position,
+    text: `${note.title} ${raw.heading} ${raw.text}`,
+  }));
+}
+
+function buildChunk(draft: ChunkDraft, vector: Float32Array, fingerprintPrefix: string): IndexedChunk {
+  const { note, raw, position, text } = draft;
   const termCounts = countsOf(text);
+  for (const token of tokenize(note.title)) termCounts.set(token, (termCounts.get(token) ?? 0) + 2);
   return {
     id: `${note.id}#${position}`,
     noteId: note.id,
@@ -178,8 +205,8 @@ function buildChunk(note: Note, raw: RawChunk, position: number): IndexedChunk {
     text: raw.text,
     termCounts,
     length: [...termCounts.values()].reduce((sum, value) => sum + value, 0),
-    vector: embed(text),
-    fingerprint: `${noteFingerprint(note)}#${position}`,
+    vector,
+    fingerprint: `${fingerprintPrefix}${noteFingerprint(note)}#${position}`,
   };
 }
 
@@ -189,34 +216,15 @@ function buildChunk(note: Note, raw: RawChunk, position: number): IndexedChunk {
  * Build (or incrementally refresh) the index. Chunks are reused when a note's
  * fingerprint is unchanged, so re-indexing is idempotent and cheap.
  */
-export function buildSearchIndex(notes: Note[], previous?: SearchIndex): SearchIndex {
-  const reusable = new Map<string, IndexedChunk[]>();
-  if (previous) {
-    for (const [noteId, chunks] of previous.byNote) reusable.set(noteId, chunks);
-  }
-
-  const chunks: IndexedChunk[] = [];
-  const byNote = new Map<string, IndexedChunk[]>();
-  const noteFingerprints = new Map<string, string>();
-  let reused = 0;
-  let rebuilt = 0;
-
-  for (const note of notes) {
-    const fingerprint = noteFingerprint(note);
-    noteFingerprints.set(note.id, fingerprint);
-    const prior = reusable.get(note.id);
-    if (prior && prior.every((chunk) => chunk.fingerprint.startsWith(fingerprint))) {
-      byNote.set(note.id, prior);
-      chunks.push(...prior);
-      reused += 1;
-    } else {
-      const fresh = chunkNote(note).map((raw, index) => buildChunk(note, raw, index));
-      byNote.set(note.id, fresh);
-      chunks.push(...fresh);
-      rebuilt += 1;
-    }
-  }
-
+function assembleIndex(
+  notes: Note[],
+  chunks: IndexedChunk[],
+  byNote: Map<string, IndexedChunk[]>,
+  noteFingerprints: Map<string, string>,
+  reused: number,
+  rebuilt: number,
+  embedQuery?: (text: string) => Float32Array,
+): SearchIndex {
   const df = new Map<string, number>();
   for (const chunk of chunks) {
     for (const term of chunk.termCounts.keys()) df.set(term, (df.get(term) ?? 0) + 1);
@@ -225,15 +233,104 @@ export function buildSearchIndex(notes: Note[], previous?: SearchIndex): SearchI
     ? chunks.reduce((sum, chunk) => sum + chunk.length, 0) / chunks.length
     : 0;
 
+  const inbound = new Map<string, number>();
+  for (const note of notes) {
+    for (const target of new Set(note.links)) inbound.set(target, (inbound.get(target) ?? 0) + 1);
+  }
+  const maxInbound = Math.max(1, ...inbound.values());
+  const maxDegree = Math.max(
+    1,
+    ...notes.map((note) => new Set(note.links).size + (inbound.get(note.id) ?? 0)),
+  );
+
   return {
     chunks,
     byNote,
     df,
     avgLength,
     noteFingerprints,
+    stats: { inbound, maxInbound, maxDegree },
     builtAt: Date.now(),
     incremental: { reused, rebuilt },
+    embedQuery,
   };
+}
+
+/**
+ * Build (or incrementally refresh) the index. Chunks are reused when a note's
+ * fingerprint is unchanged, so re-indexing is idempotent and cheap. A provider
+ * other than the hashed default prefixes fingerprints with its id, so cached
+ * vectors from a different embedding space are never reused.
+ */
+export function buildSearchIndex(
+  notes: Note[],
+  previous?: SearchIndex,
+  provider: EmbeddingProvider = hashedProvider,
+): SearchIndex {
+  const prefix = provider.id === hashedProvider.id ? "" : `${provider.id}|`;
+  const chunks: IndexedChunk[] = [];
+  const byNote = new Map<string, IndexedChunk[]>();
+  const noteFingerprints = new Map<string, string>();
+  let reused = 0;
+  let rebuilt = 0;
+
+  for (const note of notes) {
+    if (note.generated) continue;
+    const fingerprint = `${prefix}${noteFingerprint(note)}`;
+    noteFingerprints.set(note.id, fingerprint);
+    const prior = previous?.byNote.get(note.id);
+    if (prior && prior.every((chunk) => chunk.fingerprint.startsWith(fingerprint))) {
+      byNote.set(note.id, prior);
+      chunks.push(...prior);
+      reused += 1;
+    } else {
+      const fresh = chunkDrafts(note).map((draft) => buildChunk(draft, provider.embed(draft.text), prefix));
+      byNote.set(note.id, fresh);
+      chunks.push(...fresh);
+      rebuilt += 1;
+    }
+  }
+
+  return assembleIndex(notes, chunks, byNote, noteFingerprints, reused, rebuilt, (text) => provider.embed(text));
+}
+
+/**
+ * Build the index against an async provider (the gateway). Not used by the app
+ * unless embeddings are switched on: it costs one round trip per chunk.
+ */
+export async function buildSearchIndexAsync(
+  notes: Note[],
+  provider: AsyncEmbeddingProvider,
+  previous?: SearchIndex,
+): Promise<SearchIndex> {
+  const prefix = `${provider.id}|`;
+  const chunks: IndexedChunk[] = [];
+  const byNote = new Map<string, IndexedChunk[]>();
+  const noteFingerprints = new Map<string, string>();
+  let reused = 0;
+  let rebuilt = 0;
+
+  for (const note of notes) {
+    if (note.generated) continue;
+    const fingerprint = `${prefix}${noteFingerprint(note)}`;
+    noteFingerprints.set(note.id, fingerprint);
+    const prior = previous?.byNote.get(note.id);
+    if (prior && prior.every((chunk) => chunk.fingerprint.startsWith(fingerprint))) {
+      byNote.set(note.id, prior);
+      chunks.push(...prior);
+      reused += 1;
+      continue;
+    }
+    const fresh: IndexedChunk[] = [];
+    for (const draft of chunkDrafts(note)) {
+      fresh.push(buildChunk(draft, await provider.embed(draft.text), prefix));
+    }
+    byNote.set(note.id, fresh);
+    chunks.push(...fresh);
+    rebuilt += 1;
+  }
+
+  return assembleIndex(notes, chunks, byNote, noteFingerprints, reused, rebuilt, provider.embedSync);
 }
 
 function idf(index: SearchIndex, term: string): number {
@@ -262,14 +359,16 @@ export function searchIndexed(
   query: string,
   options: SearchOptions = {},
 ): SearchHit[] {
-  const terms = [...new Set(tokenize(query))];
-  if (terms.length === 0) return [];
+  const typed = [...new Set(tokenize(query))];
+  if (typed.length === 0) return [];
+  const expanded = expandTerms(typed, index.df);
+  const terms = expanded.all;
   const weights = { ...DEFAULT_WEIGHTS, ...options.weights };
   const byId = new Map(notes.map((note) => [note.id, note]));
   const types = options.types;
   const includeInbox = options.includeInbox ?? true;
   const now = options.now ?? Date.now();
-  const queryVector = embed(query);
+  const queryVector = index.embedQuery ? index.embedQuery(query) : embed(query);
 
   const perNote = new Map<
     string,
@@ -281,7 +380,10 @@ export function searchIndexed(
     if (!note) continue;
     if (types && !types.has(note.type)) continue;
     if (!includeInbox && note.inbox) continue;
-    const lexical = bm25(index, chunk, terms);
+    const lexicalRaw = bm25(index, chunk, terms);
+    const matchedInChunk = terms.reduce((n, term) => n + (chunk.termCounts.has(term) ? 1 : 0), 0);
+    const coverage = terms.length ? matchedInChunk / terms.length : 0;
+    const lexical = lexicalRaw * (0.55 + 0.45 * coverage);
     const vector = cosine(queryVector, chunk.vector);
     if (lexical <= 0 && vector < weights.vectorFloor) continue;
     const current = perNote.get(chunk.noteId) ?? {
@@ -310,33 +412,21 @@ export function searchIndexed(
     .sort((a, b) => b[1].vector - a[1].vector)
     .forEach(([id], rank) => vectorRank.set(id, rank + 1));
 
-  const maxDegree = Math.max(
-    1,
-    ...notes.map((note) => note.links.length + notes.filter((other) => other.links.includes(note.id)).length),
-  );
+  const { inbound, maxInbound } = index.stats;
+  const logInboundMax = Math.log1p(maxInbound);
 
-  const scored = entries.map(([id, value]) => {
-    const note = byId.get(id) as Note;
-    const fuse =
-      weights.lexical / (weights.rrfK + (lexicalRank.get(id) ?? index.chunks.length + weights.rrfK)) +
-      weights.vector / (weights.rrfK + (vectorRank.get(id) ?? index.chunks.length + weights.rrfK));
-    return { id, value, fuse, note };
-  });
-  const maxFuse = Math.max(...scored.map((item) => item.fuse), 1e-9);
-
-  const hits: SearchHit[] = scored
-    .map(({ id, value, fuse, note }) => {
-      const ageDays = Math.max(0, (now - parseRelative(note.updated, now)) / 86_400_000);
-      const recency = Math.exp(-ageDays / 90);
-      const inbound = notes.reduce((count, other) => count + (other.links.includes(id) ? 1 : 0), 0);
-      const popularity = Math.log1p(note.links.length + inbound) / Math.log1p(maxDegree);
-      const base = fuse / maxFuse;
-      const score = base + 0.06 * recency + 0.04 * popularity;
+  const hits: SearchHit[] = entries
+    .map(([id, value]) => {
+      const note = byId.get(id) as Note;
+      const fuse =
+        weights.lexical / (weights.rrfK + (lexicalRank.get(id) ?? index.chunks.length + weights.rrfK)) +
+        weights.vector / (weights.rrfK + (vectorRank.get(id) ?? index.chunks.length + weights.rrfK));
+      const recency = Math.exp(-ageDays(note, now) / 90);
+      const inboundLinks = inbound.get(id) ?? 0;
+      const popularity = logInboundMax > 0 ? Math.log1p(inboundLinks) / logInboundMax : 0;
+      const score = fuse * (1 + 0.06 * recency) * (1 + 0.04 * popularity);
       const matched = [...value.matched];
-      const reason =
-        matched.length > 0
-          ? `Matches ${matched.slice(0, 3).map((term) => `“${term}”`).join(", ")}`
-          : "Semantically close, no shared keyword";
+      const { reason, weak } = describeMatch(matched);
       return {
         note,
         chunk: value.chunk,
@@ -344,6 +434,7 @@ export function searchIndexed(
         lexicalRank: lexicalRank.get(id) ?? null,
         vectorRank: vectorRank.get(id) ?? null,
         matched,
+        weak,
         reason,
       };
     })
@@ -357,7 +448,7 @@ export function searchIndexed(
 
 export type QueryLogEntry = { query: string; at: number; hits: number };
 
-const QUERY_LOG_KEY = "signal-desk.search.log.v1";
+const QUERY_LOG_KEY = STORE_KEYS.searchLog;
 
 export function logQuery(query: string, hits: number, now = Date.now()): QueryLogEntry[] {
   const entry: QueryLogEntry = { query: query.trim(), at: now, hits };
@@ -414,10 +505,21 @@ export function recallAtK(ranked: string[], relevant: Record<string, number>, k:
   return found / total;
 }
 
+export type QueryScore = {
+  query: string;
+  ndcgAt5: number;
+  recallAt5: number;
+  recallAt10: number;
+  expectedEmpty: boolean;
+  ranked: string[];
+};
+
 export type RelevanceReport = {
   queries: number;
   ndcgAt5: number;
   recallAt5: number;
+  recallAt10: number;
+  perQuery: QueryScore[];
   failures: { query: string; expected: string[]; got: string[] }[];
 };
 
@@ -429,13 +531,39 @@ export function evaluateJudged(
 ): RelevanceReport {
   let ndcg = 0;
   let recall = 0;
+  let recallTen = 0;
+  const perQuery: QueryScore[] = [];
   const failures: RelevanceReport["failures"] = [];
   for (const item of judged) {
-    const hits = searchIndexed(index, notes, item.query, { limit: k * 2 });
-    const ranked = hits.map((hit) => hit.note.id);
-    const score = ndcgAtK(ranked, item.relevant, k);
+    const hits = searchIndexed(index, notes, item.query, {
+      limit: Math.max(k * 2, 10),
+      types: item.types ? new Set(item.types) : undefined,
+      includeInbox: item.includeInbox,
+    });
+    const ranked = hits
+      .filter((hit) => !hit.weak)
+      .map((hit) => hit.note.id);
+    const expectedEmpty = Object.values(item.relevant).every((grade) => grade <= 0);
+    const score = expectedEmpty ? (ranked.length === 0 ? 1 : 0) : ndcgAtK(ranked, item.relevant, k);
+    const found5 = expectedEmpty
+      ? ranked.length === 0
+        ? 1
+        : 0
+      : recallAtK(ranked, item.relevant, k);
+    const found10 = expectedEmpty
+      ? found5
+      : recallAtK(ranked, item.relevant, 10);
     ndcg += score;
-    recall += recallAtK(ranked, item.relevant, k);
+    recall += found5;
+    recallTen += found10;
+    perQuery.push({
+      query: item.query,
+      ndcgAt5: score,
+      recallAt5: found5,
+      recallAt10: found10,
+      expectedEmpty,
+      ranked: ranked.slice(0, 10),
+    });
     if (score < 0.5) {
       failures.push({
         query: item.query,
@@ -450,6 +578,8 @@ export function evaluateJudged(
     queries: judged.length,
     ndcgAt5: judged.length ? ndcg / judged.length : 0,
     recallAt5: judged.length ? recall / judged.length : 0,
+    recallAt10: judged.length ? recallTen / judged.length : 0,
+    perQuery,
     failures,
   };
 }

@@ -10,7 +10,7 @@ import {
   type SimulationNodeDatum,
 } from "d3-force";
 import { suggestLinks } from "./brain";
-import { parseRelative } from "./memory";
+import { updatedAt } from "./time";
 import type { Note } from "./types";
 
 export type GraphNodeInfo = {
@@ -143,7 +143,10 @@ export function layout2d(
     .force("y", forceY<SimNode>(cy).strength(forces.gravity))
     .stop();
 
-  for (let i = 0; i < 340; i += 1) simulation.tick();
+  // Large vaults get fewer ticks: 340 is about the point where a 30-note seed settles,
+  // and a 2 000-note layout has to stay inside a frame budget, not just look right.
+  const ticks = Math.max(70, Math.min(340, Math.round(68000 / Math.max(1, model.nodes.length))));
+  for (let i = 0; i < ticks; i += 1) simulation.tick();
 
   const positions = new Map<string, Position>();
   for (const node of simNodes) {
@@ -175,13 +178,19 @@ export function layout3d(model: GraphModel, forces: ForceSettings): Map<string, 
   const target = forces.linkDistance * 1.6;
   const gravity = 0.006 + forces.gravity * 0.05;
 
-  for (let step = 0; step < 280; step += 1) {
+  // Full O(n²) repulsion is fine for a seed desk; at 2 000 notes it is 1.1 billion
+  // pair updates. Big graphs sample every k-th partner (edges still apply in full).
+  const total = model.nodes.length;
+  const sample = total > 220 ? Math.ceil(total / 48) : 1;
+  const steps = total > 1500 ? 64 : total > 500 ? 110 : total > 220 ? 160 : 280;
+
+  for (let step = 0; step < steps; step += 1) {
     const entries = model.nodes.map((node) => ({ id: node.id, point: points.get(node.id) as Vec3 }));
     const push = new Map<string, Vec3>();
     for (const node of model.nodes) push.set(node.id, { x: 0, y: 0, z: 0 });
 
     for (let i = 0; i < entries.length; i += 1) {
-      for (let j = i + 1; j < entries.length; j += 1) {
+      for (let j = i + 1; j < entries.length; j += sample) {
         const a = entries[i].point;
         const b = entries[j].point;
         let dx = a.x - b.x;
@@ -367,6 +376,180 @@ export function truncate(text: string, max: number): string {
   return `${text.slice(0, Math.max(1, max - 1))}…`;
 }
 
+/** Nodes the renderers lay out at once. Above this, the graph is capped by degree. */
+export const GRAPH_RENDER_CAP = 400;
+
+export type RenderCap = {
+  model: GraphModel;
+  /** Nodes left out of the drawn model, 0 when nothing was capped. */
+  hidden: number;
+  total: number;
+};
+
+/**
+ * Keep the highest-degree nodes for drawing. The full model still backs the
+ * inspector, search and hubs; only the canvas gets this, so a 2 000-note vault
+ * stays interactive. `pin` ids (selection, path) are always drawn.
+ */
+export function capGraphModel(
+  model: GraphModel,
+  limit: number = GRAPH_RENDER_CAP,
+  pin: Iterable<string> = [],
+): RenderCap {
+  const pinned = [...pin].filter((id) => model.byId.has(id));
+  if (limit <= 0 || model.nodes.length <= limit) return { model, hidden: 0, total: model.nodes.length };
+
+  const ranked = [...model.nodes].sort(
+    (a, b) => b.degree - a.degree || a.note.title.localeCompare(b.note.title) || a.id.localeCompare(b.id),
+  );
+  const keep = new Set(pinned);
+  for (const node of ranked) {
+    if (keep.size >= Math.max(limit, pinned.length)) break;
+    keep.add(node.id);
+  }
+
+  const edges = model.edges.filter((edge) => keep.has(edge.a) && keep.has(edge.b));
+  const adjacency = new Map<string, Set<string>>();
+  for (const id of keep) adjacency.set(id, new Set());
+  for (const edge of edges) {
+    adjacency.get(edge.a)?.add(edge.b);
+    adjacency.get(edge.b)?.add(edge.a);
+  }
+  const nodes = ranked
+    .filter((node) => keep.has(node.id))
+    .map((node) => {
+      const degree = adjacency.get(node.id)?.size ?? 0;
+      return { ...node, degree, r: nodeRadius(degree) };
+    });
+
+  return {
+    model: {
+      nodes,
+      edges,
+      byId: new Map(nodes.map((node) => [node.id, node])),
+      adjacency,
+      linkCount: edges.length,
+      maxDegree: nodes.reduce((max, node) => Math.max(max, node.degree), 0),
+    },
+    hidden: model.nodes.length - nodes.length,
+    total: model.nodes.length,
+  };
+}
+
+/* ---------- one scene for both renderers ---------- */
+
+export type SceneNode = {
+  id: string;
+  note: Note;
+  degree: number;
+  r: number;
+  /** Screen point produced by the 2D layout. */
+  x: number;
+  y: number;
+  /** World point produced by the 3D layout, centred on the origin. */
+  world: Vec3;
+  /** The same label cut the 2D and 3D renderers both start from. */
+  label: string;
+};
+
+export type SceneEdge = GraphEdge & {
+  from: SceneNode;
+  to: SceneNode;
+  /** Planar length in 2D screen units. */
+  length: number;
+  /** True 3D length in world units. */
+  worldLength: number;
+};
+
+export type SceneModel = {
+  nodes: SceneNode[];
+  edges: SceneEdge[];
+  byId: Map<string, SceneNode>;
+  bounds: { minX: number; maxX: number; minY: number; maxY: number };
+  depth: { minZ: number; maxZ: number };
+  stats: { nodes: number; edges: number; maxDegree: number; maxRadius: number; labelMax: number };
+};
+
+/**
+ * The single layout both renderers read: 2D gets `x`/`y`, 3D gets `world`,
+ * and labels, radii and degrees are computed once so the two views cannot drift.
+ * Pass `width`/`height` 0 to skip the 2D simulation (3D-only callers).
+ */
+export function buildSceneModel(
+  model: GraphModel,
+  options: { width?: number; height?: number; forces: ForceSettings; labelMax?: number; project3d?: boolean },
+): SceneModel {
+  const width = options.width ?? 0;
+  const height = options.height ?? 0;
+  const labelMax = options.labelMax ?? 28;
+  const planar =
+    width > 0 && height > 0 ? layout2d(model, width, height, options.forces) : new Map<string, Position>();
+  const world = options.project3d === false ? new Map<string, Vec3>() : layout3d(model, options.forces);
+
+  const bounds = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
+  const depth = { minZ: Infinity, maxZ: -Infinity };
+  let maxRadius = 0;
+  let maxDegree = 0;
+
+  const nodes: SceneNode[] = model.nodes.map((node) => {
+    const point = planar.get(node.id) ?? { x: 0, y: 0 };
+    const space = world.get(node.id) ?? { x: 0, y: 0, z: 0 };
+    bounds.minX = Math.min(bounds.minX, point.x);
+    bounds.maxX = Math.max(bounds.maxX, point.x);
+    bounds.minY = Math.min(bounds.minY, point.y);
+    bounds.maxY = Math.max(bounds.maxY, point.y);
+    depth.minZ = Math.min(depth.minZ, space.z);
+    depth.maxZ = Math.max(depth.maxZ, space.z);
+    maxRadius = Math.max(maxRadius, node.r);
+    maxDegree = Math.max(maxDegree, node.degree);
+    return {
+      id: node.id,
+      note: node.note,
+      degree: node.degree,
+      r: node.r,
+      x: point.x,
+      y: point.y,
+      world: space,
+      label: truncate(node.note.title, labelMax),
+    };
+  });
+
+  if (nodes.length === 0) {
+    bounds.minX = 0;
+    bounds.maxX = 0;
+    bounds.minY = 0;
+    bounds.maxY = 0;
+    depth.minZ = 0;
+    depth.maxZ = 0;
+  }
+
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const edges: SceneEdge[] = model.edges.map((edge) => {
+    const from = byId.get(edge.a) as SceneNode;
+    const to = byId.get(edge.b) as SceneNode;
+    return {
+      ...edge,
+      from,
+      to,
+      length: Math.hypot(to.x - from.x, to.y - from.y),
+      worldLength: Math.hypot(
+        to.world.x - from.world.x,
+        to.world.y - from.world.y,
+        to.world.z - from.world.z,
+      ),
+    };
+  });
+
+  return {
+    nodes,
+    edges,
+    byId,
+    bounds,
+    depth,
+    stats: { nodes: nodes.length, edges: edges.length, maxDegree, maxRadius, labelMax },
+  };
+}
+
 /* ---------- communities ---------- */
 
 export type CommunityInfo = {
@@ -468,7 +651,7 @@ export function egoGraph(model: GraphModel, start: string, depth: number): Set<s
 /** Notes touched within `days`; 0 means the whole vault. */
 export function withinDays(notes: Note[], days: number, now = Date.now()): Note[] {
   if (days <= 0) return notes;
-  return notes.filter((note) => now - parseRelative(note.updated, now) <= days * 86_400_000);
+  return notes.filter((note) => now - updatedAt(note, now) <= days * 86_400_000);
 }
 
 export type PathStep = {

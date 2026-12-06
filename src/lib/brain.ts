@@ -1,75 +1,42 @@
 import type { BrainFile, Note, NoteType, Suggestion } from "./types";
 import { TYPE_LABEL } from "./types";
+import { migrateNotes } from "./migrate";
+import { readJson, removeKey, STORE_KEYS, writeJson, type StoreResult } from "./store";
+import { buildSearchIndex, searchIndexed, type SearchIndex } from "./search";
+import { noteText, tokenize } from "./text";
 
-const STORAGE_KEY = "signal-desk.v1";
+export { noteText, tokenize };
 
-const STOPWORDS = new Set(
-  `a an and are as at be been but by can could did do does for from has have he her him his how i if in into is it its just me more my no not of on or our out she so than that the their them then there these they this to too up us was we were what when where which who why will with would you your
-  about after again also any because before being both each every few get got how's let like make many most much need needs now off once one ones only other over own same should some still such take than then thing things think this through time very want way well what's while without
-  note notes see also will day days week weeks month today yesterday raw idea ideas`.split(/\s+/),
-);
+const STORAGE_KEY = STORE_KEYS.notes;
 
-export function tokenize(text: string): string[] {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, " ")
-    .split(/\s+/)
-    .filter((w) => w.length > 3 && !STOPWORDS.has(w));
-}
-
-export function noteText(note: Note): string {
-  return [note.title, note.summary, ...note.body].join(" ");
-}
-
-export function suggestLinks(note: Note, notes: Note[], limit = 3): Suggestion[] {
-  const words = tokenize(noteText(note));
-  const weighted = new Map<string, number>();
-  for (const w of words) weighted.set(w, (weighted.get(w) ?? 0) + 1);
-
-  const candidateTokens = new Map<string, Set<string>>();
-  const documentFrequency = new Map<string, number>();
-  for (const candidate of notes) {
-    if (candidate.id === note.id) continue;
-    const tokens = new Set(tokenize(noteText(candidate)));
-    candidateTokens.set(candidate.id, tokens);
-    for (const token of tokens) {
-      documentFrequency.set(token, (documentFrequency.get(token) ?? 0) + 1);
-    }
-  }
-
+export function suggestLinks(
+  note: Note,
+  notes: Note[],
+  limit = 3,
+  index?: SearchIndex,
+): Suggestion[] {
+  const graph = index ?? buildSearchIndex(notes);
   const existing = new Set(note.links);
-  const scored = notes
-    .filter((candidate) => candidate.id !== note.id && !existing.has(candidate.id))
-    .map((candidate) => {
-      const candidateWords = candidateTokens.get(candidate.id) ?? new Set<string>();
-      const shared: string[] = [];
-      let score = 0;
-      for (const [word, count] of weighted) {
-        if (candidateWords.has(word)) {
-          score += Math.min(count, 3);
-          shared.push(word);
-        }
-      }
-      const titleWords = new Set(tokenize(candidate.title));
-      for (const w of tokenize(note.title)) {
-        if (titleWords.has(w)) score += 4;
-      }
+  const hits = searchIndexed(graph, notes, noteText(note), { limit: notes.length });
+  const scored = hits
+    .filter((hit) => hit.note.id !== note.id && !existing.has(hit.note.id))
+    .map((hit) => {
+      const candidate = hit.note;
+      let score = Math.round(hit.score * 1000) / 10;
       if (candidate.type === note.type) score += 2;
-      if (candidate.inbox) score -= 3;
       if (candidate.type === "router") score += 1;
-      const rarer = shared
-        .sort((a, b) => (documentFrequency.get(a) ?? 0) - (documentFrequency.get(b) ?? 0))
-        .slice(0, 2);
+      if (candidate.inbox) score -= 3;
+      const shared = hit.matched.slice(0, 2);
       const reason =
-        rarer.length > 0
-          ? `Shares “${rarer.join("” · “")}”`
+        shared.length > 0
+          ? `Shares “${shared.join("” · “")}”`
           : candidate.type === note.type
             ? `Same kind — ${TYPE_LABEL[candidate.type].toLowerCase()}`
             : `Adjacent in the vault`;
       return { note: candidate, score, reason };
     })
     .filter((s) => s.score > 2)
-    .sort((a, b) => b.score - a.score);
+    .sort((a, b) => b.score - a.score || a.note.title.localeCompare(b.note.title));
 
   return scored.slice(0, limit);
 }
@@ -121,30 +88,16 @@ export function mergeNotes(seed: Note[], stored: Note[] | null): Note[] {
 
 export function readStoredNotes(): Note[] | null {
   if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed?.notes) ? (parsed.notes as Note[]) : null;
-  } catch {
-    return null;
-  }
+  const parsed = readJson<{ notes?: Note[] } | null>(STORAGE_KEY, null);
+  return Array.isArray(parsed?.notes) ? migrateNotes(parsed.notes) : null;
 }
 
-export function writeStoredNotes(notes: Note[]) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ notes, version: 1 }));
-  } catch {
-    // Storage can be full or blocked; the desk keeps working in memory.
-  }
+export function writeStoredNotes(notes: Note[]): StoreResult {
+  return writeJson(STORAGE_KEY, { notes, version: 1 });
 }
 
 export function clearStoredNotes() {
-  try {
-    window.localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // ignore
-  }
+  removeKey(STORAGE_KEY);
 }
 
 export async function loadBrain(signal?: AbortSignal): Promise<BrainFile> {
@@ -169,10 +122,10 @@ export async function loadBrain(signal?: AbortSignal): Promise<BrainFile> {
     throw new Error("The vault index is missing its notes list.");
   }
   const elapsed = Date.now() - started;
-  if (elapsed < 550) {
-    await new Promise((resolve) => setTimeout(resolve, 550 - elapsed));
+  if (elapsed < 300) {
+    await new Promise((resolve) => setTimeout(resolve, 300 - elapsed));
   }
-  return data;
+  return { ...data, notes: migrateNotes(data.notes) };
 }
 
 export function createCapturedNote(input: {
@@ -186,19 +139,23 @@ export function createCapturedNote(input: {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
     .slice(0, 48);
+  const title = input.title.trim();
+  const body = input.body
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
   return {
     id: `capture-${now.getTime()}`,
-    title: input.title.trim(),
+    title,
     type: input.type,
     summary: input.body.trim().split(/\n/)[0]?.slice(0, 110) || "Captured from the desk.",
     path: `inbox/${now.toISOString().slice(0, 10)}-${slug || "capture"}.md`,
     updated: "Just now",
+    updatedAt: now.getTime(),
     inbox: true,
     links: [],
-    body: input.body
-      .split(/\n\s*\n/)
-      .map((p) => p.trim())
-      .filter(Boolean),
+    body,
+    raw: `---\ntitle: ${title}\ntype: ${input.type}\n---\n\n# ${title}\n\n${body.join("\n\n")}\n`,
   };
 }
 

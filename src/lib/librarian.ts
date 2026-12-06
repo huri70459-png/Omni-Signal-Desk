@@ -2,23 +2,40 @@ import { suggestLinks } from "./brain";
 import { type DriftReport, type GoalSet, computeDrift } from "./goals";
 import { cosine, embed, type SearchIndex, searchIndexed } from "./search";
 import { noteText } from "./brain";
-import { parseRelative } from "./memory";
-import type { Note } from "./types";
+import { updatedAt } from "./time";
+import { appendLink, patchFrontmatter, patchTitle } from "./patch";
+import { STORE_KEYS } from "./store";
+import type { Note, NoteType } from "./types";
 
 /**
  * The librarian may only propose. Every proposal lands in an action ledger and
  * nothing touches the vault until it is approved and applied here.
  */
 
-export type ProposalKind = "link" | "merge" | "status" | "drift";
-export type ProposalState = "proposed" | "approved" | "rejected" | "applied";
+export type ProposalKind =
+  | "link"
+  | "merge"
+  | "split"
+  | "retire"
+  | "rename"
+  | "retag"
+  | "status"
+  | "drift";
+export type ProposalState = "proposed" | "approved" | "rejected" | "applied" | "reverted";
 export type ProposalOrigin = "heuristic" | "model";
+
+export type ProposalCite = { noteId: string; quote: string };
+
+export type ProposalUndo = { before: Note[]; after: Note[] };
 
 export type ProposalAction =
   | { type: "link"; a: string; b: string }
   | { type: "merge"; keep: string; fold: string }
   | { type: "supersede"; noteId: string; byId: string }
   | { type: "file"; noteId: string; path: string }
+  | { type: "retire"; noteId: string }
+  | { type: "rename"; noteId: string; title: string }
+  | { type: "retag"; noteId: string; noteType: NoteType }
   | { type: "memo"; text: string };
 
 export type Proposal = {
@@ -33,11 +50,13 @@ export type Proposal = {
   createdAt: number;
   state: ProposalState;
   decidedAt?: number;
+  cites?: ProposalCite[];
+  undo?: ProposalUndo;
 };
 
 export type Ledger = Proposal[];
 
-export const LEDGER_KEY = "signal-desk.ledger.v1";
+export const LEDGER_KEY = STORE_KEYS.ledger;
 
 const MAX_LEDGER = 200;
 
@@ -195,7 +214,7 @@ export function proposeStatus(notes: Note[], now = Date.now()): Proposal[] {
 
   for (const note of notes) {
     if (!note.inbox) continue;
-    const ageDays = (now - parseRelative(note.updated, now)) / 86_400_000;
+    const ageDays = (now - updatedAt(note, now)) / 86_400_000;
     if (ageDays < 3) continue;
     const [best] = suggestLinks(note, notes, 1);
     const folder = best ? best.note.path.split("/")[0] : TYPE_FOLDER[note.type];
@@ -220,12 +239,12 @@ export function proposeStatus(notes: Note[], now = Date.now()): Proposal[] {
     if (note.path.startsWith("archive/")) continue;
     const inbound = notes.filter((other) => other.links.includes(note.id)).length;
     if (note.links.length + inbound > 0) continue;
-    if (now - parseRelative(note.updated, now) < 30 * 86_400_000) continue;
+    if (now - updatedAt(note, now) < 30 * 86_400_000) continue;
     out.push({
       id: `status:${note.id}:unlinked-decision`,
       kind: "status",
       title: `Record a receipt for “${note.title}”`,
-      rationale: `This decision is ${Math.round((now - parseRelative(note.updated, now)) / 86_400_000)} days old with no link in either direction, so the reasoning cannot be checked.`,
+      rationale: `This decision is ${Math.round((now - updatedAt(note, now)) / 86_400_000)} days old with no link in either direction, so the reasoning cannot be checked.`,
       confidence: 0.8,
       sourceIds: [note.id],
       action: {
@@ -262,8 +281,9 @@ export function buildProposals(
   goals: GoalSet,
   index: SearchIndex,
   now = Date.now(),
+  review: { dueCount?: number; reviewActive?: number } = {},
 ): Proposal[] {
-  const report = driftFrom(notes, goals, index, now);
+  const report = driftFrom(notes, goals, index, now, review);
   return [
     ...proposeLinks(notes, now),
     ...proposeMerges(notes, now),
@@ -272,18 +292,62 @@ export function buildProposals(
   ];
 }
 
-function driftFrom(notes: Note[], goals: GoalSet, index: SearchIndex, now: number): DriftReport {
+function driftFrom(
+  notes: Note[],
+  goals: GoalSet,
+  index: SearchIndex,
+  now: number,
+  review: { dueCount?: number; reviewActive?: number } = {},
+): DriftReport {
   void index;
-  const due = notes.filter((note) => {
-    const age = (now - parseRelative(note.updated, now)) / 86_400_000;
-    return !note.inbox && age > 21;
-  }).length;
-  return computeDrift(notes, goals, { dueCount: Math.round(due / 8), now });
+  return computeDrift(notes, goals, {
+    dueCount: Math.max(0, Math.round(review.dueCount ?? 0)),
+    ...(review.reviewActive === undefined ? {} : { reviewActive: review.reviewActive }),
+    now,
+  });
 }
 
 /* ---------- applying ---------- */
 
-export type ApplyResult = { notes: Note[]; changed: boolean; detail: string };
+export type ApplyResult = {
+  notes: Note[];
+  changed: boolean;
+  detail: string;
+  undo?: ProposalUndo;
+};
+
+function copyNote(note: Note): Note {
+  return {
+    ...note,
+    links: [...note.links],
+    body: [...note.body],
+    ...(note.meta ? { meta: { ...note.meta } } : {}),
+  };
+}
+
+/** Only the notes an action actually changed are stored, so undo stays small. */
+function changeSet(before: Note[], after: Note[]): ProposalUndo | undefined {
+  const were = new Map(before.map((note) => [note.id, note]));
+  const now = new Map(after.map((note) => [note.id, note]));
+  const ids = [...new Set([...were.keys(), ...now.keys()])].filter((id) => {
+    const a = were.get(id);
+    const b = now.get(id);
+    return !a || !b || JSON.stringify(a) !== JSON.stringify(b);
+  });
+  if (ids.length === 0) return undefined;
+  return {
+    before: ids.filter((id) => were.has(id)).map((id) => copyNote(were.get(id) as Note)),
+    after: ids.filter((id) => now.has(id)).map((id) => copyNote(now.get(id) as Note)),
+  };
+}
+
+function noteFingerprint(note: Note): string {
+  return JSON.stringify([note.title, note.type, note.path, note.links, note.raw ?? null, note.meta ?? null]);
+}
+
+function patchRaw(note: Note, patch: (raw: string) => { text: string }): Note {
+  return note.raw ? { ...note, raw: patch(note.raw).text } : note;
+}
 
 export function applyProposal(proposal: Proposal, notes: Note[]): ApplyResult {
   const action = proposal.action;
@@ -291,35 +355,62 @@ export function applyProposal(proposal: Proposal, notes: Note[]): ApplyResult {
     return { notes, changed: false, detail: "Recorded in the ledger." };
   }
   const byId = new Map(notes.map((note) => [note.id, note]));
+  const done = (next: Note[], detail: string): ApplyResult => ({
+    notes: next,
+    changed: true,
+    detail,
+    undo: changeSet(notes, next),
+  });
 
   if (action.type === "link") {
     const a = byId.get(action.a);
     const b = byId.get(action.b);
     if (!a || !b) return { notes, changed: false, detail: "A note is missing from the vault." };
+    if (a.links.includes(b.id) && b.links.includes(a.id)) {
+      return { notes, changed: false, detail: "Already linked both ways." };
+    }
     const updated = notes.map((note) => {
-      if (note.id === a.id) return { ...note, links: [...new Set([...note.links, b.id])] };
-      if (note.id === b.id) return { ...note, links: [...new Set([...note.links, a.id])] };
+      if (note.id === a.id) {
+        return patchRaw(
+          { ...note, links: [...new Set([...note.links, b.id])] },
+          (raw) => appendLink(raw, b.title),
+        );
+      }
+      if (note.id === b.id) {
+        return patchRaw(
+          { ...note, links: [...new Set([...note.links, a.id])] },
+          (raw) => appendLink(raw, a.title),
+        );
+      }
       return note;
     });
-    return { notes: updated, changed: true, detail: `Linked both ways.` };
+    return done(updated, "Linked both ways.");
   }
 
   if (action.type === "merge") {
     const keep = byId.get(action.keep);
     const fold = byId.get(action.fold);
     if (!keep || !fold) return { notes, changed: false, detail: "A note is missing from the vault." };
+    const folded = fold.meta?.mergedInto === keep.id;
+    if (folded && keep.links.includes(fold.id) && fold.links.includes(keep.id)) {
+      return { notes, changed: false, detail: `Already folded into “${keep.title}”.` };
+    }
     const updated = notes.map((note) => {
-      if (note.id === keep.id) return { ...note, links: [...new Set([...note.links, fold.id])] };
+      if (note.id === keep.id && !note.links.includes(fold.id)) {
+        return patchRaw({ ...note, links: [...note.links, fold.id] }, (raw) => appendLink(raw, fold.title));
+      }
       if (note.id === fold.id) {
-        return {
+        const next: Note = {
           ...note,
           links: [...new Set([...note.links, keep.id])],
           meta: { ...note.meta, mergedInto: keep.id },
         };
+        const linked = next.links.includes(keep.id) ? next : { ...next, links: [...next.links, keep.id] };
+        return patchRaw(linked, (raw) => appendLink(raw, keep.title));
       }
       return note;
     });
-    return { notes: updated, changed: true, detail: `Related to “${keep.title}”, nothing deleted.` };
+    return done(updated, `Related to “${keep.title}”, nothing deleted.`);
   }
 
   if (action.type === "supersede") {
@@ -336,7 +427,55 @@ export function applyProposal(proposal: Proposal, notes: Note[]): ApplyResult {
           }
         : entry,
     );
-    return { notes: updated, changed: true, detail: `Archived as superseded by “${by.title}”.` };
+    return done(updated, `Archived as superseded by “${by.title}”.`);
+  }
+
+  if (action.type === "retire") {
+    const note = byId.get(action.noteId);
+    if (!note) return { notes, changed: false, detail: "That note is no longer in the vault." };
+    if (note.meta?.retired === "true") return { notes, changed: false, detail: "Already retired." };
+    const updated = notes.map((entry) =>
+      entry.id === note.id
+        ? patchRaw(
+            {
+              ...entry,
+              path: entry.path.startsWith("archive/") ? entry.path : `archive/${entry.path.replace(/^.*\//, "")}`,
+              inbox: false,
+              meta: { ...entry.meta, retired: "true" },
+            },
+            (raw) => patchFrontmatter(raw, "retired", "true"),
+          )
+        : entry,
+    );
+    return done(updated, `Retired to archive/ — nothing deleted.`);
+  }
+
+  if (action.type === "rename") {
+    const note = byId.get(action.noteId);
+    if (!note) return { notes, changed: false, detail: "That note is no longer in the vault." };
+    const title = action.title.trim();
+    if (title.length === 0) return { notes, changed: false, detail: "The new title is empty." };
+    if (title === note.title) return { notes, changed: false, detail: "The title is unchanged." };
+    const updated = notes.map((entry) =>
+      entry.id === note.id
+        ? patchRaw({ ...entry, title }, (raw) =>
+            patchFrontmatter(patchTitle(raw, title).text, "title", title),
+          )
+        : entry,
+    );
+    return done(updated, `Renamed to “${title}”.`);
+  }
+
+  if (action.type === "retag") {
+    const note = byId.get(action.noteId);
+    if (!note) return { notes, changed: false, detail: "That note is no longer in the vault." };
+    if (note.type === action.noteType) return { notes, changed: false, detail: "The type is unchanged." };
+    const updated = notes.map((entry) =>
+      entry.id === note.id
+        ? patchRaw({ ...entry, type: action.noteType }, (raw) => patchFrontmatter(raw, "type", action.noteType))
+        : entry,
+    );
+    return done(updated, `Retagged as ${action.noteType}.`);
   }
 
   if (action.type === "file") {
@@ -346,10 +485,44 @@ export function applyProposal(proposal: Proposal, notes: Note[]): ApplyResult {
     const updated = notes.map((entry) =>
       entry.id === note.id ? { ...entry, path: target, inbox: false } : entry,
     );
-    return { notes: updated, changed: true, detail: `Filed at ${target}.` };
+    return done(updated, `Filed at ${target}.`);
   }
 
   return { notes, changed: false, detail: "Nothing to apply." };
+}
+
+/** Ledger entry for an applied proposal: state plus the pre-edit text for undo. */
+export function recordApplied(
+  ledger: Ledger,
+  id: string,
+  undo: ProposalUndo | undefined,
+  now = Date.now(),
+): Ledger {
+  return ledger.map((entry) =>
+    entry.id === id ? { ...entry, state: "applied", decidedAt: now, ...(undo ? { undo } : {}) } : entry,
+  );
+}
+
+/**
+ * Undo restores the exact note objects that were replaced, so the file text is
+ * byte-identical to before the edit. It refuses when a note changed meanwhile.
+ */
+export function revertProposal(entry: Proposal, notes: Note[]): ApplyResult {
+  const undo = entry.undo;
+  if (!undo) return { notes, changed: false, detail: "There is no stored before-text for this entry." };
+  const byId = new Map(notes.map((note) => [note.id, note]));
+  for (const after of undo.after) {
+    const current = byId.get(after.id);
+    if (!current) {
+      return { notes, changed: false, detail: `“${after.title}” is gone; undo would lose work.` };
+    }
+    if (noteFingerprint(current) !== noteFingerprint(after)) {
+      return { notes, changed: false, detail: `“${after.title}” changed since it was applied.` };
+    }
+  }
+  const before = new Map(undo.before.map((note) => [note.id, note]));
+  const updated = notes.map((note) => before.get(note.id) ?? note);
+  return { notes: updated, changed: true, detail: "Restored the previous file text." };
 }
 
 /* ---------- gateway ---------- */
@@ -391,6 +564,46 @@ export type ModelProposalResult =
   | { ok: true; proposals: Proposal[]; traceId: string }
   | { ok: false; error: string };
 
+const NOTE_TEXT_CHARS = 1200;
+
+function actionForModel(item: {
+  kind: string;
+  targets: string[];
+  value?: string;
+}): ProposalAction | null {
+  const [first, second] = item.targets;
+  if (item.kind === "link" && first && second) return { type: "link", a: first, b: second };
+  if (item.kind === "merge" && first && second) return { type: "merge", keep: first, fold: second };
+  if (item.kind === "split" && first) return { type: "memo", text: `Split “${first}” along the seam the librarian named.` };
+  if (item.kind === "retire" && first) return { type: "retire", noteId: first };
+  if (item.kind === "rename" && first && item.value) return { type: "rename", noteId: first, title: item.value };
+  if (item.kind === "retag" && first && item.value) {
+    return { type: "retag", noteId: first, noteType: item.value as NoteType };
+  }
+  return null;
+}
+
+function collapseSpace(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
+}
+
+/** A quote only counts when it is a verbatim substring of the note it cites. */
+export function verifyCites(
+  cites: { noteId: string; quote: string }[],
+  notes: Note[],
+): ProposalCite[] {
+  const byId = new Map(notes.map((note) => [note.id, note]));
+  const verified: ProposalCite[] = [];
+  for (const cite of cites) {
+    const note = byId.get(cite.noteId);
+    const quote = collapseSpace(String(cite.quote ?? ""));
+    if (!note || quote.length < 8) continue;
+    if (!collapseSpace(noteText(note)).includes(quote)) continue;
+    verified.push({ noteId: note.id, quote });
+  }
+  return verified;
+}
+
 export async function requestModelProposals(
   notes: Note[],
   goals: GoalSet,
@@ -404,6 +617,7 @@ export async function requestModelProposals(
     summary: note.summary,
     links: note.links,
     inbox: Boolean(note.inbox),
+    text: noteText(note).slice(0, NOTE_TEXT_CHARS),
   }));
   try {
     const response = await fetch("/librarian/propose", {
@@ -422,34 +636,51 @@ export async function requestModelProposals(
     });
     if (!response.ok) {
       const text = await response.text();
-      return { ok: false, error: text.slice(0, 200) || `Gateway answered ${response.status}.` };
+      let detail = "";
+      try {
+        const body = JSON.parse(text) as { error?: string; invalid?: { reason?: string }[] };
+        detail = [body.error, body.invalid?.[0]?.reason].filter(Boolean).join(" ");
+      } catch {
+        detail = text.slice(0, 200);
+      }
+      return { ok: false, error: detail || `Gateway answered ${response.status}.` };
     }
     const data = (await response.json()) as {
       traceId?: string;
       proposals?: {
+        id?: string;
         kind?: string;
+        targets?: string[];
+        value?: string;
         title?: string;
         rationale?: string;
         confidence?: number;
-        sourceIds?: string[];
+        cites?: { noteId: string; quote: string }[];
       }[];
     };
     const known = new Set(notes.map((note) => note.id));
     const proposals: Proposal[] = [];
+    const now = Date.now();
     for (const item of data.proposals ?? []) {
-      const ids = (item.sourceIds ?? []).filter((id) => known.has(id));
-      if (ids.length < 2 || !item.title) continue;
+      const targets = (item.targets ?? []).filter((id) => known.has(id));
+      if (targets.length === 0) continue;
+      const action = actionForModel({ kind: String(item.kind ?? ""), targets, value: item.value });
+      if (!action) continue;
+      const cites = verifyCites(item.cites ?? [], notes);
+      if (cites.length === 0) continue;
+      const quoteIds = [...new Set(cites.map((cite) => cite.noteId))];
       proposals.push({
-        id: `model:${ids.join(":")}:${(item.title ?? "").slice(0, 24)}`,
-        kind: "link",
-        title: item.title,
+        id: item.id || `model:${targets.join(":")}:${(item.title ?? "").slice(0, 24)}`,
+        kind: String(item.kind) as ProposalKind,
+        title: item.title || `${item.kind} proposal`,
         rationale: item.rationale ?? "Proposed by the librarian model.",
         confidence: Math.max(0, Math.min(1, item.confidence ?? 0.6)),
-        sourceIds: ids.slice(0, 3),
-        action: { type: "link", a: ids[0], b: ids[1] },
+        sourceIds: [...new Set([...targets, ...quoteIds])].slice(0, 4),
+        action,
         origin: "model",
-        createdAt: Date.now(),
+        createdAt: now,
         state: "proposed",
+        cites,
       });
     }
     return { ok: true, proposals, traceId: data.traceId ?? "" };

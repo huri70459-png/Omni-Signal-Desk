@@ -12,11 +12,19 @@
  */
 import { createServer } from "node:http";
 import { appendFile, mkdir, readFile } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import path from "node:path";
+import { collectTelemetry, sseFrame } from "./telemetry.mjs";
 
 const PORT = Number(process.env.LIBRARIAN_PORT || 4319);
 const HOST = process.env.LIBRARIAN_HOST || "127.0.0.1";
+const ALLOWED_ORIGINS = new Set(
+  (process.env.LIBRARIAN_ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+);
+const TRACE_TOKEN = process.env.LIBRARIAN_TRACE_TOKEN || "";
 const OLLAMA_URL = (process.env.OLLAMA_URL || "http://127.0.0.1:11434").replace(/\/$/, "");
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || "qwen3:8b";
 const OPENAI_BASE = (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
@@ -24,6 +32,11 @@ const OPENAI_MODEL = process.env.OPENAI_MODEL || "gpt-4.1-mini";
 const MAX_BODY = 512 * 1024;
 const MAX_INPUT_CHARS = 24_000;
 const MAX_OUTPUT_TOKENS = 1200;
+const OLLAMA_EMBED_MODEL = process.env.OLLAMA_EMBED_MODEL || "nomic-embed-text";
+const TELEMETRY_INTERVAL_MS = Math.max(500, Number(process.env.TELEMETRY_INTERVAL_MS || 2000));
+const E2B_API_KEY = process.env.E2B_API_KEY || "";
+const MAX_EMBED_CHARS = 4000;
+const EMBED_LIMIT_PER_MINUTE = 120;
 const TRACE_DIR = path.resolve(process.cwd(), ".librarian");
 const TRACE_FILE = path.join(TRACE_DIR, "traces.jsonl");
 
@@ -38,6 +51,31 @@ function allowed() {
   if (minute >= LIMIT_PER_MINUTE) return "Rate limit: 12 librarian calls per minute.";
   if (hour >= LIMIT_PER_HOUR) return "Rate limit: 40 librarian calls per hour.";
   return null;
+}
+
+const embedCalls = [];
+
+function embedAllowed() {
+  const now = Date.now();
+  const minute = embedCalls.filter((at) => now - at < 60_000).length;
+  if (minute >= EMBED_LIMIT_PER_MINUTE) {
+    return `Rate limit: ${EMBED_LIMIT_PER_MINUTE} embedding calls per minute.`;
+  }
+  return null;
+}
+
+function originAllowed(req) {
+  const origin = req.headers.origin;
+  if (!origin) return false;
+  if (ALLOWED_ORIGINS.has(origin)) return true;
+  try {
+    const url = new URL(origin);
+    if (url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1")) return true;
+    if (url.protocol === "https:" && (url.hostname.endsWith(".vercel.run") || url.hostname.endsWith(".ml.ai"))) return true;
+  } catch {
+    return false;
+  }
+  return false;
 }
 
 function json(res, status, payload) {
@@ -98,23 +136,43 @@ async function provider() {
 
 const SYSTEM = `You are the librarian for a markdown second brain.
 You may only propose, never assert that something was changed.
+Every proposal is typed and must be proven by a quotation.
+Kinds and their targets:
+- link: exactly 2 note ids that share a subject, client, decision or receipt and are not linked yet.
+- merge: 2-4 note ids that are near-duplicates; targets[0] is the note that should be kept.
+- split: 1 note id whose body holds two unrelated subjects, named in the rationale.
+- retire: 1 note id that is finished, superseded or no longer true.
+- rename: 1 note id plus "value": a clearer title of 2-120 characters.
+- retag: 1 note id plus "value": one of router, concept, client, product, content, decision, skill, file.
 Rules:
 - Only use note ids that appear in the input. Never invent an id, a title or a fact.
-- Propose at most 8 links. A link is worth proposing only when the two notes share a
-  subject, a client, a decision or a receipt, and the link is not already present.
+- cites: 1-3 entries of {noteId, quote}. quote must be a verbatim substring, at least 8
+  characters, copied from the "text" of that note. A proposal whose quote is not in the
+  note is rejected and the whole answer is discarded.
 - rationale: one sentence naming the shared evidence.
 - confidence: 0..1, honest. Below 0.5 means "worth a look", not "do it".
-Return strict JSON: {"proposals":[{"title":string,"rationale":string,"confidence":number,"sourceIds":[string,string]}]}`;
+- Propose at most 8 items.
+Return strict JSON: {"proposals":[{"kind":string,"targets":[string],"value":string?,"cites":[{"noteId":string,"quote":string}],"rationale":string,"confidence":number}]}`;
+
+const KIND_ARITY = { link: [2, 2], merge: [2, 4], split: [1, 1], retire: [1, 1], rename: [1, 1], retag: [1, 1] };
+const NOTE_TYPES = new Set(["router", "concept", "client", "product", "content", "decision", "skill", "file"]);
+const NOTE_TEXT_CHARS = 1200;
+const PROMPT_EXCERPT_CHARS = 240;
+const MAX_PROPOSALS = 8;
+
+function collapse(value) {
+  return String(value ?? "").replace(/\s+/g, " ").trim();
+}
 
 function buildUser(body) {
   const notes = Array.isArray(body.notes) ? body.notes.slice(0, 60) : [];
   const goals = Array.isArray(body.goals) ? body.goals : [];
-  const lines = notes.map(
-    (note) =>
-      `- ${note.id} | ${note.type} | ${note.title} | ${note.path} | inbox:${note.inbox ? "yes" : "no"} | links:${(note.links || []).join(",") || "none"} | ${String(note.summary || "").slice(0, 240)}`,
-  );
+  const lines = notes.map((note) => {
+    const excerpt = collapse(note.text).slice(0, PROMPT_EXCERPT_CHARS);
+    return `- ${note.id} | ${note.type} | ${note.title} | ${note.path} | inbox:${note.inbox ? "yes" : "no"} | links:${(note.links || []).join(",") || "none"} | text: ${excerpt}`;
+  });
   const goalLines = goals.map((goal) => `- ${goal.title}: ${(goal.anchors || []).join(", ")}`);
-  let text = `Notes:\n${lines.join("\n")}\n\nGoals:\n${goalLines.join("\n")}\n\nPropose links.`;
+  let text = `Notes:\n${lines.join("\n")}\n\nGoals:\n${goalLines.join("\n")}\n\nPropose typed changes.`;
   if (text.length > MAX_INPUT_CHARS) text = `${text.slice(0, MAX_INPUT_CHARS)}\n[truncated]`;
   return text;
 }
@@ -141,6 +199,49 @@ async function callOllama(model, user) {
     if (!response.ok) throw new Error(`Ollama answered ${response.status}`);
     const data = await response.json();
     return { text: data.message?.content ?? "", tokens: data.eval_count ?? null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function unit(vector) {
+  let norm = 0;
+  for (const value of vector) norm += value * value;
+  norm = Math.sqrt(norm) || 1;
+  return vector.map((value) => value / norm);
+}
+
+async function callOllamaEmbed(text) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15_000);
+  try {
+    const input = { model: OLLAMA_EMBED_MODEL, input: text };
+    const response = await fetch(`${OLLAMA_URL}/api/embed`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify(input),
+    });
+    if (response.ok) {
+      const data = await response.json();
+      const vector = data.embeddings?.[0] ?? data.embedding;
+      if (Array.isArray(vector) && vector.length > 0) {
+        return { model: OLLAMA_EMBED_MODEL, vector: unit(vector) };
+      }
+      throw new Error("/api/embed returned no vector");
+    }
+    const legacy = await fetch(`${OLLAMA_URL}/api/embeddings`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({ model: OLLAMA_EMBED_MODEL, prompt: text }),
+    });
+    if (!legacy.ok) throw new Error(`Ollama answered ${legacy.status}`);
+    const data = await legacy.json();
+    if (!Array.isArray(data.embedding) || data.embedding.length === 0) {
+      throw new Error("/api/embeddings returned no vector");
+    }
+    return { model: OLLAMA_EMBED_MODEL, vector: unit(data.embedding) };
   } finally {
     clearTimeout(timer);
   }
@@ -179,7 +280,7 @@ async function callOpenAI(model, user) {
   }
 }
 
-function parseProposals(text, knownIds) {
+function parseProposals(text) {
   const cleaned = String(text)
     .trim()
     .replace(/^```(?:json)?/i, "")
@@ -196,19 +297,111 @@ function parseProposals(text, knownIds) {
   }
   const list = Array.isArray(parsed) ? parsed : parsed.proposals;
   if (!Array.isArray(list)) throw new Error("Model JSON has no proposals array.");
-  return list
-    .map((item) => {
-      const ids = [...new Set((item.sourceIds || []).filter((id) => knownIds.has(id)))];
-      const confidence = Number(item.confidence);
-      return {
-        title: String(item.title || "").slice(0, 160),
-        rationale: String(item.rationale || "").slice(0, 400),
-        confidence: Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0.5,
-        sourceIds: ids,
-      };
-    })
-    .filter((item) => item.title && item.sourceIds.length >= 2)
-    .slice(0, 8);
+  return list.slice(0, MAX_PROPOSALS);
+}
+
+function proposalHash(kind, targets, cites) {
+  const ids = kind === "link" || kind === "merge" ? [...targets].sort() : targets;
+  const quoted = cites.map((cite) => `${cite.noteId}:${cite.quote}`).sort();
+  return createHash("sha1").update(JSON.stringify([kind, ids, quoted])).digest("hex").slice(0, 12);
+}
+
+function proposalTitle(kind, targets, notes, value) {
+  const title = (id) => notes.get(id)?.title || id;
+  if (kind === "link") return `Link “${title(targets[0])}” and “${title(targets[1])}”`;
+  if (kind === "merge") return `Fold “${title(targets[1])}” into “${title(targets[0])}”`;
+  if (kind === "split") return `Split “${title(targets[0])}”`;
+  if (kind === "retire") return `Retire “${title(targets[0])}”`;
+  if (kind === "rename") return `Rename “${title(targets[0])}” to “${value}”`;
+  return `Retag “${title(targets[0])}” as ${value}`;
+}
+
+/**
+ * A proposal is only returned when it is inside the typed schema, names notes
+ * that exist, and every citation is a verbatim substring of the cited note.
+ * One bad item rejects the whole answer: nothing half-verified is passed on.
+ */
+function validateProposals(list, notes) {
+  const proposals = [];
+  const invalid = [];
+  list.forEach((item, index) => {
+    const kind = collapse(item?.kind);
+    const arity = KIND_ARITY[kind];
+    if (!arity) {
+      invalid.push({ index, reason: `Unknown kind "${kind}".` });
+      return;
+    }
+    const targets = [...new Set((Array.isArray(item?.targets) ? item.targets : []).map(collapse))].filter(Boolean);
+    if (targets.length < arity[0] || targets.length > arity[1]) {
+      invalid.push({
+        index,
+        reason: `${kind} needs ${arity[0] === arity[1] ? arity[0] : `${arity[0]}-${arity[1]}`} distinct note ids.`,
+      });
+      return;
+    }
+    const missing = targets.find((id) => !notes.has(id));
+    if (missing) {
+      invalid.push({ index, reason: `Unknown note id "${missing}".` });
+      return;
+    }
+    const value = collapse(item?.value);
+    if (kind === "rename" && (value.length < 2 || value.length > 120)) {
+      invalid.push({ index, reason: "rename needs a new title of 2-120 characters." });
+      return;
+    }
+    if (kind === "retag" && !NOTE_TYPES.has(value)) {
+      invalid.push({ index, reason: `retag needs one of ${[...NOTE_TYPES].join(", ")}.` });
+      return;
+    }
+    const cites = (Array.isArray(item?.cites) ? item.cites : [])
+      .map((cite) => ({ noteId: collapse(cite?.noteId), quote: collapse(cite?.quote) }))
+      .filter((cite) => cite.noteId || cite.quote);
+    if (cites.length === 0) {
+      invalid.push({ index, reason: "Every proposal needs at least one citation." });
+      return;
+    }
+    for (const cite of cites.slice(0, 3)) {
+      const cited = notes.get(cite.noteId);
+      if (!cited) {
+        invalid.push({ index, reason: `Citation names unknown note "${cite.noteId}".` });
+        return;
+      }
+      if (cite.quote.length < 8) {
+        invalid.push({ index, reason: `Citation for "${cite.noteId}" is shorter than 8 characters.` });
+        return;
+      }
+      if (!cited.text.includes(cite.quote)) {
+        invalid.push({ index, reason: `Quote is not in note "${cite.noteId}": "${cite.quote.slice(0, 60)}"` });
+        return;
+      }
+    }
+    const confidence = Number(item?.confidence);
+    proposals.push({
+      id: `model:${proposalHash(kind, targets, cites.slice(0, 3))}`,
+      kind,
+      targets,
+      ...(value ? { value } : {}),
+      cites: cites.slice(0, 3),
+      title: proposalTitle(kind, targets, notes, value).slice(0, 160),
+      rationale: collapse(item?.rationale).slice(0, 400) || "Proposed by the librarian model.",
+      confidence: Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0.5,
+    });
+  });
+  return { proposals: proposals.slice(0, MAX_PROPOSALS), invalid };
+}
+
+function noteIndex(body) {
+  const notes = new Map();
+  for (const note of Array.isArray(body.notes) ? body.notes : []) {
+    const id = collapse(note?.id);
+    if (!id) continue;
+    notes.set(id, {
+      id,
+      title: collapse(note.title).slice(0, 160),
+      text: collapse(note.text).slice(0, NOTE_TEXT_CHARS),
+    });
+  }
+  return notes;
 }
 
 async function trace(entry) {
@@ -235,6 +428,10 @@ const server = createServer(async (req, res) => {
   }
 
   if (req.method === "GET" && url.pathname === "/traces") {
+    const token = req.headers["x-librarian-token"] || url.searchParams.get("token") || "";
+    if (!TRACE_TOKEN || token !== TRACE_TOKEN) {
+      return json(res, 401, { error: "Traces require LIBRARIAN_TRACE_TOKEN." });
+    }
     const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit") || 20)));
     try {
       const text = await readFile(TRACE_FILE, "utf8");
@@ -256,8 +453,42 @@ const server = createServer(async (req, res) => {
     }
   }
 
+  if (req.method === "GET" && url.pathname === "/telemetry") {
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    });
+    res.write("retry: 3000\n\n");
+    let closed = false;
+    let timer = null;
+    req.on("close", () => {
+      closed = true;
+      if (timer) clearTimeout(timer);
+    });
+    const tick = async () => {
+      if (closed) return;
+      try {
+        const event = await collectTelemetry({ ollamaUrl: OLLAMA_URL, e2bKey: E2B_API_KEY });
+        if (!closed) res.write(sseFrame(event));
+      } catch {
+        if (!closed) res.write(sseFrame({ type: "TELEMETRY_ERROR", payload: { message: "probe failed" } }));
+      }
+      if (!closed) timer = setTimeout(tick, TELEMETRY_INTERVAL_MS);
+    };
+    await tick();
+    return;
+  }
+
   if (req.method === "POST" && url.pathname === "/propose") {
     const started = Date.now();
+    if (!originAllowed(req)) {
+      return json(res, 403, { error: "Origin not allowed. Set LIBRARIAN_ALLOWED_ORIGINS for other hosts." });
+    }
+    if (!String(req.headers["content-type"] || "").toLowerCase().startsWith("application/json")) {
+      return json(res, 415, { error: "Use content-type: application/json." });
+    }
     const limited = allowed();
     if (limited) return json(res, 429, { error: limited });
     let body;
@@ -266,7 +497,7 @@ const server = createServer(async (req, res) => {
     } catch (error) {
       return json(res, 400, { error: error.message });
     }
-    const knownIds = new Set((body.notes || []).map((note) => note.id));
+    const notes = noteIndex(body);
     const active = await provider();
     if (active.provider === "none") {
       return json(res, 503, {
@@ -281,8 +512,28 @@ const server = createServer(async (req, res) => {
         active.provider === "ollama"
           ? await callOllama(active.model, user)
           : await callOpenAI(active.model, user);
-      const proposals = parseProposals(result.text, knownIds);
+      const { proposals, invalid } = validateProposals(parseProposals(result.text), notes);
       const traceId = randomUUID();
+      if (invalid.length > 0) {
+        await trace({
+          traceId,
+          at: new Date(started).toISOString(),
+          kind: "propose",
+          provider: active.provider,
+          model: active.model,
+          inputChars: user.length,
+          tokens: result.tokens,
+          ms: Date.now() - started,
+          proposals: 0,
+          rejected: invalid.length,
+          ok: false,
+        });
+        return json(res, 422, {
+          error: `${invalid.length} ${invalid.length === 1 ? "proposal was" : "proposals were"} rejected; nothing was applied.`,
+          invalid,
+          traceId,
+        });
+      }
       await trace({
         traceId,
         at: new Date(started).toISOString(),
@@ -293,6 +544,7 @@ const server = createServer(async (req, res) => {
         tokens: result.tokens,
         ms: Date.now() - started,
         proposals: proposals.length,
+        kinds: proposals.reduce((count, item) => ({ ...count, [item.kind]: (count[item.kind] || 0) + 1 }), {}),
         ok: true,
       });
       return json(res, 200, { traceId, provider: active.provider, model: active.model, proposals });
@@ -308,6 +560,44 @@ const server = createServer(async (req, res) => {
         error: error.message,
       });
       return json(res, 502, { error: error.message });
+    }
+  }
+
+  if (req.method === "POST" && url.pathname === "/embed") {
+    if (!originAllowed(req)) {
+      return json(res, 403, { error: "Origin not allowed. Set LIBRARIAN_ALLOWED_ORIGINS for other hosts." });
+    }
+    if (!String(req.headers["content-type"] || "").toLowerCase().startsWith("application/json")) {
+      return json(res, 415, { error: "Use content-type: application/json." });
+    }
+    const limited = embedAllowed();
+    if (limited) return json(res, 429, { error: limited });
+    let body;
+    try {
+      body = JSON.parse(await readBody(req));
+    } catch (error) {
+      return json(res, 400, { error: error.message });
+    }
+    const text = typeof body.text === "string" ? body.text.trim() : "";
+    if (!text) return json(res, 400, { error: "Send { text } with the text to embed." });
+    if (text.length > MAX_EMBED_CHARS) {
+      return json(res, 413, { error: `text exceeds ${MAX_EMBED_CHARS} characters.` });
+    }
+    embedCalls.push(Date.now());
+    try {
+      const result = await callOllamaEmbed(text);
+      return json(res, 200, {
+        provider: "ollama",
+        model: result.model,
+        dim: result.vector.length,
+        vector: result.vector,
+      });
+    } catch (error) {
+      return json(res, 503, {
+        error: `No embedding model is reachable (${error.message}). Run: ollama pull ${OLLAMA_EMBED_MODEL}`,
+        provider: "none",
+        model: OLLAMA_EMBED_MODEL,
+      });
     }
   }
 

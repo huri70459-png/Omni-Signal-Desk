@@ -66,6 +66,11 @@ export function NoteView({
                 inbox
               </span>
             ) : null}
+            {note.ambiguous ? (
+              <span className="chip border-amber-400/40 bg-amber-500/10 text-[9.5px] uppercase tracking-[0.1em] text-amber-200">
+                ambiguous link
+              </span>
+            ) : null}
           </div>
 
           <h1 className="display mt-3 text-[30px] leading-[1.05] sm:text-[38px]">{note.title}</h1>

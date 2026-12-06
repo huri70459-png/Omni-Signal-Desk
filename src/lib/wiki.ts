@@ -1,5 +1,6 @@
 import { type GoalSet, matchesGoal } from "./goals";
-import { deriveEntities, parseRelative } from "./memory";
+import { deriveEntities } from "./memory";
+import { updatedAt } from "./time";
 import { noteFingerprint } from "./search";
 import type { Note } from "./types";
 
@@ -93,12 +94,12 @@ function page(
 }
 
 export function compileWiki(notes: Note[], goals: GoalSet, now = Date.now()): WikiPage[] {
-  const active = notes.filter((note) => !note.path.startsWith("archive/"));
+  const active = notes.filter((note) => !note.generated && !note.path.startsWith("archive/"));
   const byId = new Map(active.map((note) => [note.id, note]));
   const pages: WikiPage[] = [];
 
   /* Weekly digest */
-  const week = active.filter((note) => now - parseRelative(note.updated, now) <= 7 * 86_400_000);
+  const week = active.filter((note) => now - updatedAt(note, now) <= 7 * 86_400_000);
   const inbox = active.filter((note) => note.inbox);
   const decisions = active.filter((note) => note.type === "decision");
   const links = active.reduce((sum, note) => sum + note.links.length, 0);
@@ -310,4 +311,70 @@ export function pageKindLabel(kind: WikiKind): string {
       : kind === "entity"
         ? "Entity"
         : "Decision";
+}
+
+/* ---------- wiki links ---------- */
+
+/**
+ * `[[Title]]` links resolve to a note id when a live note carries that title,
+ * otherwise they keep a slug so the anchor still has a stable target. Generated
+ * pages never resolve: they are derived output, not addresses.
+ */
+export type WikiLink = {
+  title: string;
+  label: string;
+  slug: string;
+  noteId: string | null;
+  href: string;
+};
+
+export type WikiSegment = { text: string } | { link: WikiLink };
+
+const WIKI_LINK = /\[\[([^\]|]+?)(?:\|([^\]]+))?\]\]/g;
+
+export function wikiSlug(title: string): string {
+  const slug = title
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug || "note";
+}
+
+export function wikiLinkIndex(notes: Note[]): Map<string, string> {
+  const index = new Map<string, string>();
+  for (const note of notes) {
+    if (note.generated) continue;
+    const key = note.title.trim().toLowerCase();
+    if (!index.has(key)) index.set(key, note.id);
+  }
+  return index;
+}
+
+export function resolveWikiLink(title: string, index: Map<string, string>): WikiLink {
+  const target = title.trim();
+  const noteId = index.get(target.toLowerCase()) ?? null;
+  return {
+    title: target,
+    label: target,
+    slug: wikiSlug(target),
+    noteId,
+    href: `#/note/${noteId ?? wikiSlug(target)}`,
+  };
+}
+
+export function linkifyWiki(text: string, index: Map<string, string>): WikiSegment[] {
+  const segments: WikiSegment[] = [];
+  let last = 0;
+  for (const match of text.matchAll(WIKI_LINK)) {
+    const start = match.index ?? 0;
+    if (start > last) segments.push({ text: text.slice(last, start) });
+    const link = resolveWikiLink(match[1], index);
+    const label = match[2]?.trim();
+    segments.push({ link: label ? { ...link, label } : link });
+    last = start + match[0].length;
+  }
+  if (last < text.length) segments.push({ text: text.slice(last) });
+  return segments;
 }

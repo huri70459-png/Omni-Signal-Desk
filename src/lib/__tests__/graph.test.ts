@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildGraph,
+  buildSceneModel,
+  capGraphModel,
   depthSet,
   detectCommunities,
   explainPath,
@@ -161,5 +163,105 @@ describe("communities, time and path reading", () => {
     const inferred = buildGraph(chain, { infer: true });
     expect(plain.edges.every((edge) => edge.kind === "explicit")).toBe(true);
     expect(inferred.edges.some((edge) => edge.kind === "inferred")).toBe(true);
+  });
+});
+
+describe("buildSceneModel", () => {
+  const model = buildGraph([
+    note({ id: "a", title: "Alpha roadmap for the quarter", links: ["b"] }),
+    note({ id: "b", title: "Beta bridge" }),
+  ]);
+  const forces = { repel: 1, linkDistance: 80, gravity: 0.1 };
+
+  it("gives both renderers one node set with both coordinate spaces", () => {
+    const scene = buildSceneModel(model, { width: 640, height: 480, forces });
+    expect(scene.nodes.map((node) => node.id).sort()).toEqual(["a", "b"]);
+    for (const node of scene.nodes) {
+      expect(Number.isFinite(node.x) && Number.isFinite(node.y)).toBe(true);
+      expect(Number.isFinite(node.world.x) && Number.isFinite(node.world.y) && Number.isFinite(node.world.z)).toBe(
+        true,
+      );
+      expect(node.r).toBeGreaterThan(0);
+    }
+    expect(scene.stats.nodes).toBe(2);
+    expect(scene.stats.edges).toBe(1);
+    expect(scene.bounds.maxX).toBeGreaterThanOrEqual(scene.bounds.minX);
+    expect(scene.depth.maxZ).toBeGreaterThanOrEqual(scene.depth.minZ);
+  });
+
+  it("resolves edge endpoints to scene nodes and measures both lengths", () => {
+    const scene = buildSceneModel(model, { width: 640, height: 480, forces });
+    const [edge] = scene.edges;
+    expect(edge.from).toBe(scene.byId.get(edge.a));
+    expect(edge.to).toBe(scene.byId.get(edge.b));
+    expect(edge.length).toBeGreaterThan(0);
+    expect(edge.worldLength).toBeGreaterThan(0);
+  });
+
+  it("cuts labels once, so 2D and 3D cannot drift", () => {
+    const scene = buildSceneModel(model, { width: 640, height: 480, forces, labelMax: 10 });
+    const alpha = scene.byId.get("a");
+    expect(alpha?.label).toBe("Alpha roa…");
+    expect(scene.stats.labelMax).toBe(10);
+  });
+
+  it("skips the 3D projection when asked and stays deterministic", () => {
+    const flat = buildSceneModel(model, { width: 640, height: 480, forces, project3d: false });
+    expect(flat.nodes.every((node) => node.world.z === 0)).toBe(true);
+    const first = buildSceneModel(model, { width: 640, height: 480, forces });
+    const second = buildSceneModel(model, { width: 640, height: 480, forces });
+    expect(second.nodes.map((node) => [node.x, node.y])).toEqual(first.nodes.map((node) => [node.x, node.y]));
+  });
+
+  it("returns zeroed bounds for an empty graph", () => {
+    const empty = buildSceneModel(buildGraph([]), { width: 640, height: 480, forces });
+    expect(empty.nodes).toHaveLength(0);
+    expect(empty.bounds).toEqual({ minX: 0, maxX: 0, minY: 0, maxY: 0 });
+    expect(empty.depth).toEqual({ minZ: 0, maxZ: 0 });
+  });
+});
+
+describe("capGraphModel", () => {
+  const star = note({ id: "hub", title: "Hub", links: ["n1", "n2", "n3"] });
+  const leaves = [1, 2, 3].map((index) => note({ id: `n${index}`, title: `Node ${index}`, links: ["hub"] }));
+  const model = buildGraph([star, ...leaves]);
+
+  it("returns the same model when it already fits", () => {
+    const result = capGraphModel(model, 10);
+    expect(result.model).toBe(model);
+    expect(result.hidden).toBe(0);
+    expect(result.total).toBe(4);
+  });
+
+  it("keeps the highest-degree nodes and drops dangling edges", () => {
+    const result = capGraphModel(model, 2);
+    expect(result.model.nodes.map((node) => node.id).sort()).toEqual(["hub", "n1"]);
+    expect(result.model.edges.map((edge) => `${edge.a}~${edge.b}`)).toEqual(["hub~n1"]);
+    expect(result.hidden).toBe(2);
+  });
+
+  it("recomputes degree inside the drawn model", () => {
+    const result = capGraphModel(model, 2);
+    expect(result.model.byId.get("n1")?.degree).toBe(1);
+    expect(result.model.byId.get("hub")?.degree).toBe(1);
+    expect(result.model.maxDegree).toBe(1);
+    expect(result.model.adjacency.get("n2")).toBeUndefined();
+  });
+
+  it("always draws pinned ids even below the cap", () => {
+    const result = capGraphModel(model, 2, ["n3"]);
+    const ids = result.model.nodes.map((node) => node.id);
+    expect(ids).toContain("n3");
+    expect(ids).toHaveLength(2);
+  });
+
+  it("is deterministic for equal degrees", () => {
+    const tied = buildGraph([
+      note({ id: "z", title: "Zulu" }),
+      note({ id: "y", title: "Yankee" }),
+      note({ id: "x", title: "Xray" }),
+    ]);
+    expect(capGraphModel(tied, 2).model.nodes.map((node) => node.note.title)).toEqual(["Xray", "Yankee"]);
+    expect(capGraphModel(tied, 2).model.nodes.map((node) => node.note.title)).toEqual(["Xray", "Yankee"]);
   });
 });

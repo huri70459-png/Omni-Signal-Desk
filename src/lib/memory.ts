@@ -1,4 +1,6 @@
 import type { Note, NoteType } from "./types";
+import { dayKey, dayLabel, updatedAt } from "./time";
+import { STORE_KEYS } from "./store";
 
 /* ---------- kinds ---------- */
 
@@ -53,7 +55,7 @@ export type MemoryOverride = {
 
 export type MemoryState = Record<string, MemoryOverride>;
 
-const MEMORY_KEY = "signal-desk.memory.v1";
+const MEMORY_KEY = STORE_KEYS.memory;
 const UI_KEY = "signal-desk.memory.ui.v1";
 
 export function readMemoryState(): MemoryState {
@@ -75,88 +77,6 @@ export function writeMemoryState(state: MemoryState) {
   }
 }
 
-/* ---------- time ---------- */
-
-const UNIT_MS: Record<string, number> = {
-  m: 60_000,
-  min: 60_000,
-  mins: 60_000,
-  minute: 60_000,
-  minutes: 60_000,
-  h: 3_600_000,
-  hr: 3_600_000,
-  hrs: 3_600_000,
-  hour: 3_600_000,
-  hours: 3_600_000,
-  d: 86_400_000,
-  day: 86_400_000,
-  days: 86_400_000,
-  w: 604_800_000,
-  week: 604_800_000,
-  weeks: 604_800_000,
-  mo: 2_592_000_000,
-  month: 2_592_000_000,
-  months: 2_592_000_000,
-  y: 31_536_000_000,
-  year: 31_536_000_000,
-  years: 31_536_000_000,
-};
-
-/** Turn the vault's human dates ("Today, 09:12", "2d ago") into a timestamp. */
-export function parseRelative(text: string, now = Date.now()): number {
-  const raw = (text ?? "").trim().toLowerCase();
-  if (!raw) return now - 7 * 86_400_000;
-  if (raw.startsWith("just now")) return now;
-
-  const clock = raw.match(/(\d{1,2}):(\d{2})/);
-  const midnight = new Date(now);
-  midnight.setHours(0, 0, 0, 0);
-
-  if (raw.startsWith("today")) {
-    if (clock) {
-      const at = new Date(now);
-      at.setHours(Number(clock[1]), Number(clock[2]), 0, 0);
-      return Math.min(at.getTime(), now);
-    }
-    return now - 3 * 3_600_000;
-  }
-  if (raw.startsWith("yesterday")) {
-    if (clock) {
-      const at = new Date(midnight);
-      at.setDate(at.getDate() - 1);
-      at.setHours(Number(clock[1]), Number(clock[2]), 0, 0);
-      return at.getTime();
-    }
-    return midnight.getTime() - 6 * 3_600_000;
-  }
-
-  const match = raw.match(/^(\d+)\s*([a-z]+)/);
-  if (match && UNIT_MS[match[2]]) return now - Number(match[1]) * UNIT_MS[match[2]];
-  return now - 7 * 86_400_000;
-}
-
-export function startOfDay(ms: number): number {
-  const date = new Date(ms);
-  date.setHours(0, 0, 0, 0);
-  return date.getTime();
-}
-
-export function dayKey(ms: number): string {
-  return new Date(startOfDay(ms)).toISOString().slice(0, 10);
-}
-
-export function dayLabel(ms: number, now = Date.now()): string {
-  const today = startOfDay(now);
-  const day = startOfDay(ms);
-  if (day === today) return "Today";
-  if (day === today - 86_400_000) return "Yesterday";
-  return new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
-export function clockLabel(ms: number): string {
-  return new Date(ms).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-}
-
 /* ---------- memories ---------- */
 
 export type MemoryRecord = {
@@ -175,7 +95,7 @@ export type MemoryRecord = {
 };
 
 export function strengthOf(note: Note, degree: number, now = Date.now()): number {
-  const ageDays = Math.max(0, (now - parseRelative(note.updated, now)) / 86_400_000);
+  const ageDays = Math.max(0, (now - updatedAt(note, now)) / 86_400_000);
   const recency = Math.max(0, 24 - ageDays * 1.5);
   return Math.max(4, Math.min(100, Math.round(30 + Math.min(degree, 8) * 4.5 + recency)));
 }
@@ -215,7 +135,7 @@ export function deriveMemories(
       pinned,
       forgotten: Boolean(override.forgotten),
       recalls,
-      updatedAt: parseRelative(note.updated, now),
+      updatedAt: updatedAt(note, now),
     };
   });
 }
@@ -391,6 +311,7 @@ export type FileNode = {
 export function buildFileTree(notes: Note[]): FileNode {
   const root: FileNode = { name: "vault", path: "", children: [], notes: [] };
   for (const note of notes) {
+    if (note.generated) continue;
     const parts = note.path.split("/").filter(Boolean);
     const fileName = parts.pop() ?? note.title;
     let node = root;

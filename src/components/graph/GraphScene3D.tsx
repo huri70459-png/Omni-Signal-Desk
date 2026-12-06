@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
+  buildSceneModel,
   depthSet,
   heatColor,
-  layout3d,
   truncate,
   type ForceSettings,
   type GraphModel,
@@ -91,7 +91,11 @@ export function GraphScene3D({
   selectedRef.current = selectedId;
   optionsRef.current = { heatmap, hubLabels, particleFlow, autoRotate, starfield, filters, query, depth, path, isolate };
 
-  const positions = useMemo(() => layout3d(model, forces), [model, forces]);
+  const scene = useMemo(() => buildSceneModel(model, { forces, labelMax: 120 }), [model, forces]);
+  const positions = useMemo(
+    () => new Map<string, Vec3>(scene.nodes.map((node) => [node.id, node.world])),
+    [scene],
+  );
 
   const queryMatches = useMemo(() => {
     const term = query.trim().toLowerCase();

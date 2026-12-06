@@ -14,10 +14,17 @@ export type Note = {
   type: NoteType;
   summary: string;
   path: string;
+  /** Relative label rendered from `updatedAt` at load time — display only. */
   updated: string;
+  /** Epoch ms. The truth for every age, staleness and recency rule. */
+  updatedAt: number;
   links: string[];
   body: string[];
+  raw?: string;
   inbox?: boolean;
+  ambiguous?: boolean;
+  /** Compiler output such as a wiki page: never imported as a source note. */
+  generated?: boolean;
   meta?: Record<string, string>;
 };
 
@@ -73,6 +80,7 @@ export type ReviewEntry = {
   due: number;
   reviews: number;
   lastReviewed?: number;
+  seededAt?: number;
 };
 
 export type ReviewState = Record<string, ReviewEntry>;

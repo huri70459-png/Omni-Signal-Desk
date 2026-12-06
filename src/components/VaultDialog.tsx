@@ -10,19 +10,22 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { serialiseNote, type ImportResult } from "../lib/markdown";
+import type { ImportResult } from "../lib/markdown";
 import {
   buildVault,
   clearStoredVault,
   connectFolder,
   connectedFolder,
   disconnectFolder,
+  pendingWrites,
   readFileList,
   supportsFolderAccess,
   writeNote,
   type StoredVault,
   type WriteOutcome,
 } from "../lib/vault";
+import { backupFilename, downloadBackup } from "../lib/backup";
+import { exportDesk, importDesk } from "../lib/store";
 import type { Note } from "../lib/types";
 import type { ToastTone } from "./Toasts";
 
@@ -59,6 +62,8 @@ export function VaultDialog({
   const [failures, setFailures] = useState<{ path: string; message: string }[]>([]);
   const [confirmReset, setConfirmReset] = useState(false);
   const [folder, setFolder] = useState(() => connectedFolder());
+  const backupInput = useRef<HTMLInputElement>(null);
+  const [backup, setBackup] = useState<{ ok: boolean; message: string; reload: boolean } | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -67,6 +72,7 @@ export function VaultDialog({
     setFailures([]);
     setConfirmReset(false);
     setFolder(connectedFolder());
+    setBackup(null);
   }, [open]);
 
   useEffect(() => {
@@ -81,18 +87,49 @@ export function VaultDialog({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, busy, onClose]);
 
-  const dirty = useMemo(() => {
-    if (!vault) return [];
-    return notes
-      .filter((note) => typeof vault.baseline[note.path] === "string")
-      .map((note) => ({ note, text: serialiseNote(note, notes) }))
-      .filter((entry) => entry.text !== vault.baseline[entry.note.path]);
-  }, [notes, vault]);
+  const dirty = useMemo(() => pendingWrites(vault, notes), [notes, vault]);
 
   const newNotes = useMemo(() => {
     if (!vault) return 0;
     return notes.filter((note) => typeof vault.baseline[note.path] !== "string").length;
   }, [notes, vault]);
+
+  const saveBackup = () => {
+    const result = exportDesk();
+    if (!result.ok) {
+      setBackup({ ok: false, message: result.error, reload: false });
+      onToast("error", "Backup failed", result.error);
+      return;
+    }
+    const name = backupFilename();
+    downloadBackup(result.json, name);
+    setBackup({ ok: true, reload: false, message: `${result.keys.length} keys saved to ${name}` });
+    onToast("success", "Backup downloaded", `${result.keys.length} keys · ${name}`);
+  };
+
+  const restore = async (files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    setBusy("Reading backup…");
+    try {
+      const result = importDesk(await file.text());
+      if (!result.ok) {
+        setBackup({ ok: false, message: result.error, reload: false });
+        onToast("error", "Restore failed", result.error);
+        return;
+      }
+      setBackup({
+        ok: true,
+        reload: true,
+        message: `${result.restored.length} keys restored${result.ignored.length ? ` · ${result.ignored.length} unknown key${result.ignored.length === 1 ? "" : "s"} left alone` : ""}`,
+      });
+      onToast("success", "Backup restored", "Reload to open the restored desk.");
+    } catch (error) {
+      onToast("error", "Restore failed", (error as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
 
   if (!open) return null;
 
@@ -152,7 +189,9 @@ export function VaultDialog({
       const written = outcomes.filter((outcome) => outcome.status === "written");
       const downloaded = outcomes.filter((outcome) => outcome.status === "downloaded");
       const conflicted = outcomes.filter((outcome) => outcome.status === "conflict");
-      const failed = outcomes.filter((outcome) => outcome.status === "failed");
+      const failed = outcomes.filter(
+        (outcome) => outcome.status === "failed" || outcome.status === "restored",
+      );
       const writtenPaths = new Map(written.map((outcome) => [outcome.path, outcome]));
       onWritten(
         dirty
@@ -171,7 +210,9 @@ export function VaultDialog({
       );
       setFailures(
         failed.flatMap((outcome) =>
-          outcome.status === "failed" ? [{ path: outcome.path, message: outcome.message }] : [],
+          outcome.status === "failed" || outcome.status === "restored"
+            ? [{ path: outcome.path, message: outcome.message }]
+            : [],
         ),
       );
       if (downloaded.length > 0) {
@@ -192,9 +233,14 @@ export function VaultDialog({
     try {
       const note = notes.find((candidate) => candidate.path === conflict.path);
       if (!note) return;
-      const outcome = await writeNote(note.path, serialiseNote(note, notes), conflict.diskMtime, { force: true });
+      const text = note.raw;
+      if (typeof text !== "string") {
+        onToast("error", "Nothing to write", `${conflict.path} has no source text.`);
+        return;
+      }
+      const outcome = await writeNote(note.path, text, conflict.diskMtime, { force: true });
       if (outcome.status === "written") {
-        onWritten([{ path: outcome.path, text: serialiseNote(note, notes), mtime: outcome.mtime }]);
+        onWritten([{ path: outcome.path, text, mtime: outcome.mtime }]);
         setConflicts((prev) => prev.filter((entry) => entry.path !== conflict.path));
         onToast("success", "Disk overwritten", conflict.path);
       }
@@ -443,6 +489,60 @@ export function VaultDialog({
               </p>
             </section>
           )}
+
+          <section className="mt-5 border-t border-line pt-4" aria-labelledby="backup-heading">
+            <div className="flex items-center justify-between gap-2">
+              <h3 id="backup-heading" className="eyebrow">
+                Backup &amp; restore
+              </h3>
+              <span className="mono text-[10px] text-faint">one JSON file</span>
+            </div>
+            <p className="mt-1.5 text-[11.5px] leading-relaxed text-muted">
+              Notes, vault baseline, review schedule, threads, memory, librarian ledger and search log, saved
+              together. Restoring writes over this browser’s copy; nothing leaves the machine unless you send the
+              file.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button" className="btn btn-secondary btn-sm" onClick={saveBackup} disabled={Boolean(busy)}>
+                <Download size={13} aria-hidden="true" />
+                Download backup
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => backupInput.current?.click()}
+                disabled={Boolean(busy)}
+              >
+                <Upload size={13} aria-hidden="true" />
+                Restore backup
+              </button>
+              <input
+                ref={backupInput}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                aria-label="Restore a Signal Desk backup"
+                onChange={(event) => {
+                  void restore(event.target.files);
+                  event.target.value = "";
+                }}
+              />
+            </div>
+            {backup ? (
+              <p
+                role="status"
+                className={`mono mt-2 flex flex-wrap items-center gap-2 text-[10.5px] leading-relaxed ${backup.ok ? "text-accent" : "text-coral"}`}
+              >
+                {backup.message}
+                {backup.reload ? (
+                  <button type="button" className="btn btn-quiet btn-sm" onClick={() => window.location.reload()}>
+                    <RefreshCw size={11} aria-hidden="true" />
+                    Reload now
+                  </button>
+                ) : null}
+              </p>
+            ) : null}
+          </section>
         </div>
 
         <div className="flex items-center justify-between gap-2 border-t border-line px-5 py-3">

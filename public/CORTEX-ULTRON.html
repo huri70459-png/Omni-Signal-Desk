@@ -1,0 +1,2406 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-preset="pulse" data-density="comfortable">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CORTEX Admin — ULTRON Mission Control</title>
+<style>
+/* ================= TOKENS ================= */
+:root{
+  --bg:#060a17;--bg2:#0a1122;--panel:#0d1528;--panel2:#131e38;--panel3:#1a2749;
+  --line:rgba(148,180,255,.10);--line2:rgba(148,180,255,.2);
+  --txt:#eef3ff;--mut:#93a2c4;--dim:#5d6c92;
+  --cyan:#22d3ee;--sky:#38bdf8;--blue:#3b82f6;--mag:#ff2e63;--red:#f43f5e;--amber:#ffb020;--orange:#ff7847;--violet:#8b5cf6;--purple:#a78bfa;--teal:#2dd4bf;--green:#4ade80;--pink:#f472b6;--lime:#a3e635;
+  --ok:#4ade80;--warn:#ffb020;--bad:#ff2e63;--info:#38bdf8;
+  --p:#22d3ee;--p2:#ff2e63;--p-ink:#031018;
+  --glow:6px;--rail:56px;--deck:300px;--top:60px;--tabs:46px;--r:14px;
+  --pad:18px;--gap:16px;
+  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --shadow:0 18px 50px rgba(2,6,18,.55);
+}
+:root[data-preset="emerald"]{--p:#2dd4bf;--p2:#4ade80;--p-ink:#03130c}
+:root[data-preset="violet"]{--p:#a78bfa;--p2:#f472b6;--p-ink:#0d0618}
+:root[data-preset="rose"]{--p:#ff2e63;--p2:#ff7847;--p-ink:#180309}
+:root[data-preset="amber"]{--p:#ffb020;--p2:#ff7847;--p-ink:#160e02}
+:root[data-preset="slate"]{--p:#93a2c4;--p2:#38bdf8;--p-ink:#0a0e1a}
+:root[data-theme="light"]{
+  --bg:#eef2fb;--bg2:#e6ecf8;--panel:#ffffff;--panel2:#f2f6ff;--panel3:#e4ebfa;
+  --line:rgba(20,40,90,.1);--line2:rgba(20,40,90,.2);
+  --txt:#0b1226;--mut:#4d5c80;--dim:#7d8ab0;--shadow:0 18px 44px rgba(30,50,110,.14);
+}
+:root[data-density="compact"]{--pad:12px;--gap:10px}
+:root[data-density="spacious"]{--pad:24px;--gap:22px}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--txt);font-family:var(--sans);font-size:13.5px;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(1000px 520px at 85% -10%,color-mix(in srgb,var(--p) 12%,transparent),transparent 60%),
+  radial-gradient(800px 480px at -10% 110%,color-mix(in srgb,var(--p2) 9%,transparent),transparent 60%),
+  radial-gradient(600px 400px at 50% 50%,rgba(59,130,246,.05),transparent 70%)}
+body::after{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.5;
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:52px 52px;mask-image:radial-gradient(1100px 700px at 50% 0%,#000,transparent 78%)}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-track{background:var(--bg2)}
+::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--p) 35%,var(--panel3));border:2px solid var(--bg2);border-radius:8px}
+::-webkit-scrollbar-thumb:hover{background:var(--p)}
+*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--p) 35%,var(--panel3)) var(--bg2)}
+button{font-family:inherit;color:inherit;background:none;border:none;cursor:pointer}
+input,select,textarea{font-family:inherit;color:var(--txt)}
+svg{display:block}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+/* ================= TOP BAR ================= */
+#top{position:fixed;top:0;left:0;right:0;height:var(--top);z-index:60;display:flex;align-items:center;gap:12px;padding:0 16px;
+  background:color-mix(in srgb,var(--bg) 80%,transparent);backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:10px;flex:none}
+.logo-mark{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,var(--p),var(--p2));display:flex;align-items:center;justify-content:center;color:var(--p-ink);box-shadow:0 0 20px color-mix(in srgb,var(--p) 45%,transparent);position:relative}
+.logo-mark::after{content:"";position:absolute;inset:-4px;border-radius:12px;border:1px solid color-mix(in srgb,var(--p) 40%,transparent);animation:ring 3s ease-in-out infinite}
+@keyframes ring{0%,100%{opacity:.25;transform:scale(1)}50%{opacity:.8;transform:scale(1.07)}}
+.logo b{font-size:15px;letter-spacing:.1em}
+.logo span{color:var(--dim);font-weight:500;font-size:12px}
+#searchWrap{position:relative;margin-left:auto;width:min(380px,32vw)}
+#searchWrap svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--dim)}
+#gSearch{width:100%;height:38px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;padding:0 60px 0 34px;font-size:12.5px;outline:none;transition:.2s}
+#gSearch:focus{border-color:var(--p);box-shadow:0 0 0 3px color-mix(in srgb,var(--p) 18%,transparent)}
+#gSearch::placeholder{color:var(--dim)}
+#searchWrap kbd{position:absolute;right:9px;top:50%;transform:translateY(-50%);font-family:var(--mono);font-size:10px;color:var(--dim);border:1px solid var(--line2);border-radius:5px;padding:2px 6px;background:var(--panel2)}
+.tbtn{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--panel);display:flex;align-items:center;justify-content:center;color:var(--mut);transition:.18s;position:relative;flex:none}
+.tbtn:hover{color:var(--p);border-color:color-mix(in srgb,var(--p) 45%,transparent);transform:translateY(-1px)}
+.tbtn .bdg{position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;border-radius:8px;background:var(--mag);color:#fff;font-size:9.5px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 4px;box-shadow:0 0 10px var(--mag)}
+#avatarBtn{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,var(--violet),var(--mag));display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;color:#fff;border:2px solid color-mix(in srgb,var(--p) 50%,transparent)}
+/* dropdowns */
+.pop{position:fixed;z-index:80;background:var(--panel);border:1px solid var(--line2);border-radius:13px;box-shadow:var(--shadow);display:none;overflow:hidden}
+.pop.on{display:block;animation:pop .18s cubic-bezier(.3,1.4,.4,1)}
+@keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+#notifPop{top:calc(var(--top) + 8px);right:64px;width:330px}
+.pop-h{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;font-weight:700}
+.pop-h button{color:var(--p);font-size:11px;font-weight:600}
+.nrow{display:flex;gap:11px;padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer;transition:.15s;align-items:flex-start}
+.nrow:last-child{border-bottom:none}
+.nrow:hover{background:var(--panel2)}
+.nrow .nd{width:8px;height:8px;border-radius:50%;margin-top:5px;flex:none;background:var(--dim)}
+.nrow.unread .nd{background:var(--p);box-shadow:0 0 8px var(--p)}
+.nrow b{font-size:12.5px;display:block}
+.nrow p{color:var(--mut);font-size:11.5px;margin-top:2px;line-height:1.5}
+.nrow time{color:var(--dim);font-size:10px;font-family:var(--mono)}
+#userPop{top:calc(var(--top) + 8px);right:14px;width:210px;padding:6px}
+.uitem{display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border-radius:8px;font-size:12.5px;color:var(--mut);transition:.15s;text-align:left}
+.uitem:hover{background:var(--panel2);color:var(--txt)}
+.uitem svg{color:var(--dim)}
+/* ================= TABS ================= */
+#tabs{position:fixed;top:var(--top);left:0;right:0;height:var(--tabs);z-index:55;display:flex;align-items:center;gap:4px;padding:0 16px;overflow-x:auto;
+  background:color-mix(in srgb,var(--bg2) 88%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.tab{display:flex;align-items:center;gap:7px;padding:7px 14px;border-radius:9px;color:var(--mut);font-size:12.5px;font-weight:600;white-space:nowrap;transition:.18s;border:1px solid transparent}
+.tab:hover{color:var(--txt);background:var(--panel2)}
+.tab.on{color:var(--p-ink);background:linear-gradient(135deg,var(--p),color-mix(in srgb,var(--p) 60%,var(--p2)));box-shadow:0 4px 16px color-mix(in srgb,var(--p) 35%,transparent)}
+/* ================= LEFT RAIL ================= */
+#rail{position:fixed;left:0;top:calc(var(--top) + var(--tabs));bottom:0;width:var(--rail);z-index:50;display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 0;background:var(--bg2);border-right:1px solid var(--line)}
+.preset{width:26px;height:26px;border-radius:50%;border:2px solid transparent;transition:.2s;position:relative}
+.preset:hover{transform:scale(1.15)}
+.preset.on{border-color:var(--txt);box-shadow:0 0 12px color-mix(in srgb,var(--p) 60%,transparent)}
+.preset.on::after{content:"";position:absolute;inset:7px;border-radius:50%;background:#fff}
+.rail-div{width:26px;height:1px;background:var(--line2)}
+.rbtn{width:34px;height:34px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--mut);display:flex;align-items:center;justify-content:center;transition:.18s}
+.rbtn:hover{color:var(--p);border-color:var(--p)}
+.rail-sp{flex:1}
+/* ================= DECK ================= */
+#deck{position:fixed;right:0;top:calc(var(--top) + var(--tabs));bottom:0;width:var(--deck);z-index:50;background:var(--bg2);border-left:1px solid var(--line);overflow-y:auto;padding:16px 16px 24px;transition:transform .3s cubic-bezier(.4,1,.3,1)}
+.deck-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.deck-h b{font-size:13px;letter-spacing:.12em}
+.live-chip{display:flex;align-items:center;gap:6px;font-size:10px;font-family:var(--mono);color:var(--ok);border:1px solid color-mix(in srgb,var(--ok) 40%,transparent);border-radius:14px;padding:3px 9px}
+.live-chip i{width:6px;height:6px;border-radius:50%;background:var(--ok);animation:blink 1.4s infinite}
+.live-chip.off{color:var(--dim);border-color:var(--line2)}
+.live-chip.off i{background:var(--dim);animation:none}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+.ctl{margin-bottom:14px}
+.ctl label{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);font-weight:600;margin-bottom:6px}
+.ctl label output{font-family:var(--mono);color:var(--p)}
+.ctl select{width:100%;height:34px;background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:0 10px;font-size:12px;outline:none}
+.ctl select:focus{border-color:var(--p)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:4px;background:linear-gradient(90deg,var(--p) var(--v,50%),var(--panel3) var(--v,50%));outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--p);border:2px solid var(--bg);box-shadow:0 0 10px color-mix(in srgb,var(--p) 60%,transparent);transition:transform .15s}
+input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.25)}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--p);border:2px solid var(--bg)}
+.switchrow{display:flex;align-items:center;justify-content:space-between;padding:7px 0;font-size:12px;color:var(--mut)}
+.sw{width:36px;height:20px;border-radius:12px;background:var(--panel3);border:1px solid var(--line2);position:relative;transition:.2s;flex:none}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--dim);transition:.2s}
+.sw.on{background:color-mix(in srgb,var(--p) 25%,var(--panel3));border-color:var(--p)}
+.sw.on::after{left:18px;background:var(--p);box-shadow:0 0 8px var(--p)}
+.deck-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--line2);background:var(--panel);font-size:12px;font-weight:700;transition:.18s}
+.btn:hover{border-color:var(--p);color:var(--p);transform:translateY(-1px)}
+.btn-p{background:linear-gradient(135deg,var(--p),color-mix(in srgb,var(--p) 55%,var(--p2)));border:none;color:var(--p-ink);box-shadow:0 5px 18px color-mix(in srgb,var(--p) 30%,transparent)}
+.btn-p:hover{color:var(--p-ink);filter:brightness(1.1)}
+.btn-bad:hover{border-color:var(--bad);color:var(--bad)}
+.deck-promo{margin-top:16px;border-radius:14px;padding:16px;background:linear-gradient(150deg,color-mix(in srgb,var(--violet) 80%,#000),color-mix(in srgb,var(--mag) 70%,#000));position:relative;overflow:hidden;color:#fff}
+.deck-promo::before{content:"";position:absolute;inset:0;background:radial-gradient(120px 80px at 85% 20%,rgba(255,255,255,.25),transparent 70%)}
+.deck-promo b{font-size:14px;position:relative}
+.deck-promo p{font-size:11px;opacity:.85;margin:5px 0 12px;position:relative;line-height:1.5}
+.deck-promo .btn{position:relative;background:#fff;color:#3b1d6e;border:none;width:100%}
+.deck-foot{margin-top:16px;font-size:10px;color:var(--dim);text-align:center;font-family:var(--mono)}
+#deckToggle{display:none}
+/* ================= MAIN ================= */
+#main{position:relative;z-index:1;margin-left:var(--rail);margin-right:var(--deck);padding:calc(var(--top) + var(--tabs) + 20px) 22px 60px}
+section{scroll-margin-top:calc(var(--top) + var(--tabs) + 14px);margin-bottom:26px}
+.sec-h{display:flex;align-items:baseline;gap:12px;margin-bottom:14px}
+.sec-h h2{font-size:17px;font-weight:800;letter-spacing:-.01em}
+.sec-h span{color:var(--dim);font-size:11.5px}
+.sec-h .rule{flex:1;height:1px;background:linear-gradient(90deg,var(--line2),transparent)}
+.grid{display:grid;gap:var(--gap)}
+.g-stats{grid-template-columns:repeat(4,1fr)}
+.g-7-5{grid-template-columns:7fr 5fr}
+.g-5-7{grid-template-columns:5fr 7fr}
+.g-3{grid-template-columns:repeat(3,1fr)}
+.g-4{grid-template-columns:repeat(4,1fr)}
+.g-8-4{grid-template-columns:8fr 4fr}
+.g-6-6{grid-template-columns:1fr 1fr}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;transition:border-color .2s,transform .2s,box-shadow .2s;animation:rise .5s cubic-bezier(.3,1,.3,1) both;animation-delay:calc(var(--i,0)*55ms)}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.card:hover{border-color:var(--line2)}
+.card-h{display:flex;align-items:center;gap:10px;padding:var(--pad) var(--pad) 10px}
+.card-h b{font-size:14px;font-weight:700}
+.card-h .sub{color:var(--dim);font-size:11px}
+.card-h .sp{flex:1}
+.card-b{padding:6px var(--pad) var(--pad)}
+.ctools{display:flex;gap:4px}
+.ctool{width:26px;height:26px;border-radius:7px;border:1px solid var(--line);color:var(--dim);display:flex;align-items:center;justify-content:center;transition:.15s}
+.ctool:hover{color:var(--p);border-color:var(--p)}
+.legend{display:flex;gap:12px;flex-wrap:wrap;padding:0 var(--pad) 8px}
+.lg{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mut);cursor:pointer;transition:.15s;user-select:none}
+.lg i{width:9px;height:9px;border-radius:3px}
+.lg.off{opacity:.35;text-decoration:line-through}
+.lg:hover{color:var(--txt)}
+/* stat cards */
+.stat{border-radius:var(--r);padding:var(--pad);color:#fff;position:relative;overflow:hidden;cursor:pointer;transition:transform .2s,box-shadow .2s;animation:rise .5s both;animation-delay:calc(var(--i)*55ms);border:none}
+.stat:hover{transform:translateY(-4px);box-shadow:0 16px 40px rgba(2,6,18,.5)}
+.stat::before{content:"";position:absolute;inset:0;background:radial-gradient(160px 100px at 90% 0%,rgba(255,255,255,.28),transparent 70%)}
+.stat .ic{position:absolute;right:14px;top:14px;opacity:.5}
+.stat .lb{font-size:11px;letter-spacing:.14em;font-weight:700;opacity:.85;position:relative}
+.stat .num{font-size:30px;font-weight:800;margin:8px 0 6px;font-family:var(--mono);letter-spacing:-.02em;position:relative}
+.stat .delta{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;background:rgba(0,0,0,.22);border-radius:12px;padding:3px 9px;position:relative}
+.stat .spark{position:absolute;right:0;bottom:0;left:0;height:44px;opacity:.55}
+.st-mag{background:linear-gradient(135deg,#ff2e63,#c81d4e)}
+.st-amb{background:linear-gradient(135deg,#ffb020,#ff7847)}
+.st-sky{background:linear-gradient(135deg,#38bdf8,#2563eb)}
+.st-vio{background:linear-gradient(135deg,#8b5cf6,#6d28d9)}
+/* mini accent cards */
+.mini{border-radius:var(--r);padding:var(--pad);position:relative;overflow:hidden;animation:rise .5s both;animation-delay:calc(var(--i)*55ms)}
+.mini .t{font-weight:800;font-size:14px;display:flex;align-items:center;gap:8px}
+.mini .s{font-size:11.5px;margin-top:5px;opacity:.8}
+.mini-cream{background:linear-gradient(150deg,#fff7e0,#ffe9b8);color:#7a4d00}
+.mini-dark{background:var(--panel2);border:1px solid var(--line);color:var(--txt)}
+.mini-vio{background:linear-gradient(150deg,#8b5cf6,#7c3aed);color:#fff}
+.mini-teal{background:linear-gradient(150deg,#2dd4bf,#0d9488);color:#032620}
+.mini-yel{background:linear-gradient(150deg,#ffd84d,#ffb020);color:#5c3a00}
+.mini-grn{background:linear-gradient(150deg,#4ade80,#16a34a);color:#03230f}
+.mini .big{font-size:24px;font-weight:800;font-family:var(--mono);margin-top:8px}
+/* charts */
+.chart{width:100%;height:auto}
+.chart text{font-family:var(--mono);font-size:9px;fill:var(--dim)}
+.chart .gridline{stroke:var(--line);stroke-width:1}
+.chart .axis{stroke:var(--line2)}
+.glowpath{filter:drop-shadow(0 0 var(--glow) var(--c))}
+.draw{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.1s cubic-bezier(.4,0,.2,1) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.barup{transform-box:fill-box;transform-origin:bottom;animation:barup .7s cubic-bezier(.3,1.2,.4,1) both}
+@keyframes barup{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.barleft{transform-box:fill-box;transform-origin:left;animation:barleft .7s cubic-bezier(.3,1.2,.4,1) both}
+@keyframes barleft{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.seg{transition:stroke-dashoffset .9s cubic-bezier(.4,0,.2,1),opacity .2s;cursor:pointer}
+.seg:hover{opacity:.85}
+.hit{fill:transparent;cursor:crosshair}
+/* table */
+.tbl-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 var(--pad) 12px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:16px;border:1px solid var(--line2);font-size:11.5px;color:var(--mut);cursor:pointer;transition:.15s;background:var(--panel2)}
+.chip:hover{border-color:var(--p);color:var(--txt)}
+.chip.on{background:color-mix(in srgb,var(--p) 18%,var(--panel2));border-color:var(--p);color:var(--p);font-weight:700}
+.chip .n{font-family:var(--mono);font-size:10px;opacity:.7}
+.tbl-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:820px}
+thead th{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);text-align:left;padding:10px 12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);cursor:pointer;user-select:none;white-space:nowrap}
+thead th:hover{color:var(--p)}
+thead th .arr{opacity:.5}
+tbody tr{border-bottom:1px solid var(--line);transition:background .15s;cursor:pointer}
+tbody tr:hover{background:var(--panel2)}
+tbody tr.sel{background:color-mix(in srgb,var(--p) 8%,var(--panel2))}
+tbody tr.dragover{box-shadow:inset 0 2px 0 var(--p)}
+tbody td{padding:11px 12px;font-size:12.5px;vertical-align:middle}
+.grip{color:var(--dim);cursor:grab;padding:4px}
+.grip:active{cursor:grabbing}
+.grip.dis{opacity:.25;cursor:not-allowed}
+.itemcell{display:flex;align-items:center;gap:11px}
+.itemic{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:16px;flex:none}
+.itemcell b{color:var(--p);font-size:12.5px;display:block}
+.itemcell span{color:var(--dim);font-size:10.5px}
+.badge{display:inline-block;padding:3px 10px;border-radius:6px;font-size:10.5px;font-weight:700;border:1px solid}
+.b-Approved{color:var(--info);border-color:color-mix(in srgb,var(--info) 45%,transparent);background:color-mix(in srgb,var(--info) 10%,transparent)}
+.b-InProgress{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent)}
+.b-Success{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent);background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.b-Rejected{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent);background:color-mix(in srgb,var(--bad) 10%,transparent)}
+.rowbtn{width:28px;height:28px;border-radius:8px;background:var(--panel3);border:1px solid var(--line2);color:var(--mut);display:flex;align-items:center;justify-content:center;transition:.15s}
+.rowbtn:hover{color:var(--p);border-color:var(--p);transform:translateX(2px)}
+input[type=checkbox]{width:15px;height:15px;accent-color:var(--p);cursor:pointer}
+#bulkBar{display:none;align-items:center;gap:10px;padding:10px var(--pad);background:color-mix(in srgb,var(--p) 10%,var(--panel2));border-top:1px solid var(--line);font-size:12px}
+#bulkBar.on{display:flex}
+#bulkBar select{height:30px;background:var(--panel);border:1px solid var(--line2);border-radius:7px;padding:0 8px;font-size:11.5px}
+.tbl-foot{display:flex;align-items:center;gap:10px;padding:12px var(--pad);color:var(--dim);font-size:11.5px;flex-wrap:wrap}
+/* progress rows */
+.prow{margin-bottom:14px}
+.prow .l{display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px}
+.prow .l span:last-child{font-family:var(--mono);color:var(--mut)}
+.pbar{height:6px;border-radius:6px;background:var(--panel3);overflow:hidden}
+.pbar i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--sky),var(--cyan));box-shadow:0 0 10px color-mix(in srgb,var(--cyan) 50%,transparent);transition:width 1s cubic-bezier(.3,1,.3,1)}
+/* gauges center */
+.gauge-wrap{display:flex;gap:18px;justify-content:space-around;align-items:center;flex-wrap:wrap}
+.gauge-c{text-align:center}
+.gauge-c .cap{font-size:10.5px;color:var(--dim);margin-top:6px;max-width:120px;line-height:1.5}
+/* map */
+.mapland{fill:url(#dotpat);stroke:var(--line2);stroke-width:.5}
+.marker{cursor:pointer}
+.marker circle.core{transition:r .15s}
+.marker:hover circle.core{r:5}
+.marker .pulse{animation:mpulse 2.2s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes mpulse{0%{opacity:.7;transform:scale(.4)}100%{opacity:0;transform:scale(2.4)}}
+/* overlays */
+#scrim{position:fixed;inset:0;background:rgba(3,6,16,.62);backdrop-filter:blur(5px);z-index:90;opacity:0;pointer-events:none;transition:.25s}
+#scrim.on{opacity:1;pointer-events:auto}
+#modal{position:fixed;top:50%;left:50%;transform:translate(-50%,-46%) scale(.97);width:min(560px,calc(100vw - 28px));max-height:88vh;overflow-y:auto;z-index:95;background:var(--panel);border:1px solid var(--line2);border-radius:16px;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:.25s cubic-bezier(.3,1,.3,1)}
+#modal.on{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1)}
+.m-h{padding:18px 22px 0;display:flex;align-items:center;justify-content:space-between}
+.m-h b{font-size:16px}
+.m-b{padding:16px 22px 22px}
+.m-b label{display:block;font-size:11px;color:var(--mut);font-weight:700;margin:12px 0 5px}
+.m-b input,.m-b select,.m-b textarea{width:100%;background:var(--panel2);border:1px solid var(--line2);border-radius:9px;padding:10px 12px;font-size:12.5px;outline:none;transition:.15s}
+.m-b input:focus,.m-b select:focus,.m-b textarea:focus{border-color:var(--p);box-shadow:0 0 0 3px color-mix(in srgb,var(--p) 16%,transparent)}
+.m-b .err{color:var(--bad);font-size:10.5px;margin-top:4px;display:none}
+.m-b .bad input{border-color:var(--bad)}
+.m-b .bad .err{display:block}
+.m-f{display:flex;gap:9px;justify-content:flex-end;margin-top:18px}
+.frow{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#drawer{position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);z-index:95;background:var(--panel);border-left:1px solid var(--line2);box-shadow:var(--shadow);transform:translateX(103%);transition:.3s cubic-bezier(.3,1,.3,1);display:flex;flex-direction:column}
+#drawer.on{transform:none}
+.d-h{padding:18px 20px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:flex-start}
+.d-h b{font-size:16px}
+.d-h .m{color:var(--dim);font-size:11px;font-family:var(--mono);margin-top:4px}
+.d-b{flex:1;overflow-y:auto;padding:18px 20px}
+.d-f{padding:14px 18px;border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap}
+.kv{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);font-size:12.5px}
+.kv span:first-child{color:var(--mut)}
+.kv span:last-child{font-family:var(--mono)}
+#toasts{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:120;display:flex;flex-direction:column;gap:9px;align-items:center}
+.toast{display:flex;align-items:center;gap:13px;background:var(--panel);border:1px solid color-mix(in srgb,var(--p) 45%,transparent);border-radius:11px;padding:11px 16px;font-size:12.5px;box-shadow:var(--shadow);animation:pop .25s both}
+.toast button{color:var(--p);font-weight:800;font-size:12px}
+#tip{position:fixed;z-index:130;pointer-events:none;background:var(--panel3);border:1px solid var(--line2);border-radius:9px;padding:8px 11px;font-size:11px;box-shadow:var(--shadow);opacity:0;transition:opacity .12s;max-width:230px}
+#tip.on{opacity:1}
+#tip .tt{font-weight:700;margin-bottom:4px;font-family:var(--mono)}
+#tip .tr{display:flex;align-items:center;gap:6px;margin-top:2px}
+#tip .tr i{width:7px;height:7px;border-radius:2px}
+#tip .tr b{margin-left:auto;font-family:var(--mono)}
+.confetti{position:fixed;z-index:140;width:8px;height:8px;border-radius:2px;pointer-events:none;animation:conf 1s ease-out forwards}
+@keyframes conf{to{transform:translate(var(--dx),var(--dy)) rotate(540deg);opacity:0}}
+/* views pop */
+#viewsPop{width:250px;padding:8px}
+#viewsPop .vrow{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;font-size:12px;cursor:pointer}
+#viewsPop .vrow:hover{background:var(--panel2)}
+#viewsPop .vrow .del{margin-left:auto;color:var(--dim)}
+#viewsPop .vrow .del:hover{color:var(--bad)}
+#viewsPop input{width:100%;height:32px;background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:0 10px;font-size:12px;outline:none;margin-bottom:6px}
+/* report */
+.rep-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+.rep-k{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px}
+.rep-k .l{font-size:10px;color:var(--dim);letter-spacing:.1em}
+.rep-k .v{font-size:19px;font-weight:800;font-family:var(--mono);margin-top:5px}
+/* ================= ULTRON EXPANSION ================= */
+/* ticker tape */
+#ticker{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--panel) 82%,transparent);margin-bottom:var(--gap);height:38px;display:flex;align-items:center;mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}
+#ticker::before{content:"LIVE";position:absolute;left:0;top:0;bottom:0;z-index:2;display:flex;align-items:center;padding:0 12px;font-family:var(--mono);font-size:9px;font-weight:800;letter-spacing:.14em;color:var(--p-ink);background:linear-gradient(135deg,var(--p),color-mix(in srgb,var(--p) 55%,var(--p2)));box-shadow:6px 0 14px rgba(2,6,18,.4)}
+.tick-track{display:flex;gap:0;white-space:nowrap;animation:tickmove 42s linear infinite;will-change:transform}
+#ticker:hover .tick-track{animation-play-state:paused}
+@keyframes tickmove{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.tick-item{display:inline-flex;align-items:center;gap:7px;padding:0 18px;font-family:var(--mono);font-size:11px;cursor:pointer;border-right:1px solid var(--line)}
+.tick-item b{color:var(--mut);font-weight:700;letter-spacing:.08em}
+.tick-item .tv{color:var(--txt);font-weight:700}
+.tick-item .td{font-size:10px;font-weight:700}
+.tick-item .td.up{color:var(--ok)}.tick-item .td.dn{color:var(--bad)}
+.tick-item:hover .tv{color:var(--p)}
+/* command palette */
+#palScrim{position:fixed;inset:0;z-index:108;background:rgba(3,6,16,.6);backdrop-filter:blur(6px);opacity:0;pointer-events:none;transition:.2s}
+#palScrim.on{opacity:1;pointer-events:auto}
+#palette{position:fixed;top:12vh;left:50%;transform:translateX(-50%) translateY(-8px) scale(.985);width:min(620px,calc(100vw - 24px));z-index:110;background:color-mix(in srgb,var(--panel) 96%,transparent);border:1px solid var(--line2);border-radius:16px;box-shadow:var(--shadow),0 0 0 1px color-mix(in srgb,var(--p) 12%,transparent),0 0 60px color-mix(in srgb,var(--p) 10%,transparent);opacity:0;pointer-events:none;transition:.18s cubic-bezier(.3,1,.3,1);overflow:hidden;display:flex;flex-direction:column;max-height:72vh}
+#palette.on{opacity:1;pointer-events:auto;transform:translateX(-50%) translateY(0) scale(1)}
+.pal-in{display:flex;align-items:center;gap:11px;padding:15px 17px;border-bottom:1px solid var(--line)}
+.pal-in svg{color:var(--p);flex:none}
+#palQ{flex:1;background:none;border:none;outline:none;font-size:14.5px;color:var(--txt)}
+#palQ::placeholder{color:var(--dim)}
+.pal-in kbd{font-family:var(--mono);font-size:9.5px;color:var(--dim);border:1px solid var(--line2);border-radius:5px;padding:2px 6px;background:var(--panel2)}
+#palList{overflow-y:auto;padding:7px;flex:1}
+.pal-group{font-size:9.5px;letter-spacing:.16em;color:var(--dim);font-weight:800;padding:9px 11px 5px;text-transform:uppercase}
+.pal-row{display:flex;align-items:center;gap:11px;width:100%;padding:9px 11px;border-radius:9px;font-size:12.5px;color:var(--mut);text-align:left;transition:background .1s}
+.pal-row .pi{width:26px;height:26px;border-radius:7px;background:var(--panel2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--p);flex:none;font-size:13px}
+.pal-row .pt{flex:1;min-width:0}
+.pal-row .pt b{display:block;color:var(--txt);font-weight:600;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pal-row .pt span{font-size:10.5px;color:var(--dim)}
+.pal-row kbd{font-family:var(--mono);font-size:9.5px;color:var(--dim);border:1px solid var(--line2);border-radius:5px;padding:2px 6px;background:var(--panel2);flex:none}
+.pal-row.act{background:color-mix(in srgb,var(--p) 13%,var(--panel2));color:var(--txt)}
+.pal-row.act .pi{border-color:var(--p);box-shadow:0 0 10px color-mix(in srgb,var(--p) 30%,transparent)}
+.pal-empty{padding:26px;text-align:center;color:var(--dim);font-size:12px}
+.pal-foot{display:flex;gap:14px;padding:9px 16px;border-top:1px solid var(--line);font-size:10px;color:var(--dim);align-items:center}
+.pal-foot kbd{font-family:var(--mono);font-size:9px;border:1px solid var(--line2);border-radius:4px;padding:1px 5px;background:var(--panel2);margin-right:4px}
+.pal-foot .sp{flex:1}
+/* kpi target cards (PM) */
+.card:has(.kpi-t){display:flex;flex-direction:column}
+.card:has(.kpi-t)>.card-b{flex:1;display:flex;align-items:center}
+.kpi-t{display:flex;gap:16px;align-items:center;width:100%}
+.kpi-t .kt-l{flex:1;min-width:0}
+.kpi-t .kt-l .lb{font-size:10px;letter-spacing:.14em;color:var(--dim);font-weight:800}
+.kpi-t .kt-l .v{font-size:26px;font-weight:800;font-family:var(--mono);margin:6px 0 2px;letter-spacing:-.02em}
+.kpi-t .kt-l .tg{font-size:11px;color:var(--mut)}
+.kpi-t .kt-l .tg b{font-family:var(--mono);color:var(--txt)}
+.kpi-t .kt-l .pct{display:inline-flex;align-items:center;gap:5px;margin-top:9px;font-size:10.5px;font-weight:800;border-radius:12px;padding:3px 10px;border:1px solid}
+.pct.good{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent);background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.pct.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent)}
+.pct.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent);background:color-mix(in srgb,var(--bad) 10%,transparent)}
+/* stepper */
+.stepper{display:flex;align-items:flex-start;padding:10px 4px 2px;overflow-x:auto}
+.step{flex:1;min-width:118px;position:relative;text-align:center;padding:0 6px}
+.step::before{content:"";position:absolute;top:15px;left:calc(-50% + 22px);right:calc(50% + 22px);height:2px;background:var(--panel3)}
+.step:first-child::before{display:none}
+.step.done::before{background:linear-gradient(90deg,var(--ok),color-mix(in srgb,var(--ok) 60%,var(--p)))}
+.step.active::before{background:linear-gradient(90deg,var(--ok),var(--p))}
+.step .node{width:32px;height:32px;border-radius:50%;margin:0 auto;display:flex;align-items:center;justify-content:center;border:2px solid var(--panel3);background:var(--panel2);color:var(--dim);position:relative;z-index:1;font-size:12px;font-weight:800;font-family:var(--mono);transition:.3s}
+.step.done .node{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 16%,var(--panel2));color:var(--ok)}
+.step.active .node{border-color:var(--p);background:color-mix(in srgb,var(--p) 16%,var(--panel2));color:var(--p);box-shadow:0 0 18px color-mix(in srgb,var(--p) 45%,transparent)}
+.step.active .node::after{content:"";position:absolute;inset:-7px;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--p) 55%,transparent);animation:ring 2.2s ease-in-out infinite}
+.step b{display:block;font-size:12px;margin-top:9px}
+.step span{font-size:10px;color:var(--dim);font-family:var(--mono)}
+.step.active b{color:var(--p)}
+.step .mini-bar{height:3px;border-radius:3px;background:var(--panel3);margin:7px auto 0;width:64%;overflow:hidden}
+.step .mini-bar i{display:block;height:100%;background:var(--p);border-radius:3px;transition:width 1s cubic-bezier(.3,1,.3,1)}
+.step.done .mini-bar i{background:var(--ok)}
+.launch-box{text-align:center;padding:6px 10px;border-left:1px solid var(--line);min-width:150px}
+.launch-box .lb{font-size:9.5px;letter-spacing:.14em;color:var(--dim);font-weight:800}
+.launch-box .dt{font-size:12.5px;font-weight:700;margin:6px 0 2px}
+.launch-box .days{font-size:26px;font-weight:800;font-family:var(--mono);color:var(--p);text-shadow:0 0 18px color-mix(in srgb,var(--p) 55%,transparent)}
+.launch-box .days small{font-size:11px;color:var(--mut);font-weight:600}
+/* budget */
+.bud-top{display:flex;gap:10px;margin-bottom:14px}
+.bud-k{flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:11px 13px}
+.bud-k .l{font-size:9.5px;letter-spacing:.12em;color:var(--dim);font-weight:800}
+.bud-k .v{font-size:18px;font-weight:800;font-family:var(--mono);margin-top:5px}
+.bud-stack{height:14px;border-radius:8px;overflow:hidden;display:flex;background:var(--panel3);margin-bottom:6px}
+.bud-stack i{height:100%;transition:width 1s cubic-bezier(.3,1,.3,1);position:relative}
+.bud-stack i:hover{filter:brightness(1.25)}
+.bud-note{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--mut);margin:10px 0 14px}
+/* gantt */
+.gantt{position:relative;overflow-x:auto}
+.gantt svg{min-width:640px;width:100%}
+.gantt .gbar{cursor:pointer}
+.gantt .gbar rect.bg{transition:filter .15s}
+.gantt .gbar:hover rect.bg{filter:brightness(1.3)}
+.gantt text{font-family:var(--mono);font-size:9px;fill:var(--dim)}
+.gantt .glab{fill:var(--mut);font-size:10px;font-family:var(--sans);font-weight:600}
+.todayline{stroke:var(--p);stroke-width:1.4;stroke-dasharray:4 3;filter:drop-shadow(0 0 5px var(--p))}
+/* kanban */
+.kanban{display:grid;grid-template-columns:repeat(5,minmax(215px,1fr));gap:12px;overflow-x:auto;padding-bottom:6px;align-items:start}
+.kcol{background:color-mix(in srgb,var(--bg2) 72%,var(--panel));border:1px solid var(--line);border-radius:13px;display:flex;flex-direction:column;min-height:220px;transition:border-color .15s,box-shadow .15s}
+.kcol.over{border-color:var(--p);box-shadow:0 0 0 1px var(--p),0 0 24px color-mix(in srgb,var(--p) 25%,transparent)}
+.kcol-h{padding:11px 13px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
+.kcol-h i{width:8px;height:8px;border-radius:3px;flex:none}
+.kcol-h b{font-size:11.5px;letter-spacing:.06em}
+.kcol-h .n{font-family:var(--mono);font-size:10px;color:var(--dim);background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:1px 7px}
+.kcol-h .sum{margin-left:auto;font-family:var(--mono);font-size:11px;font-weight:700;color:var(--mut)}
+.kcol-b{padding:9px;display:flex;flex-direction:column;gap:8px;flex:1;min-height:60px}
+.kcard{background:var(--panel);border:1px solid var(--line2);border-radius:11px;padding:11px 12px;cursor:grab;transition:transform .15s,box-shadow .15s,border-color .15s;position:relative;animation:rise .35s both}
+.kcard:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--p) 50%,transparent);box-shadow:0 8px 22px rgba(2,6,18,.4)}
+.kcard:active{cursor:grabbing}
+.kcard.dragging{opacity:.4;transform:rotate(2deg) scale(.98)}
+.kcard .co{display:flex;align-items:center;gap:8px}
+.kcard .co b{font-size:12px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kcard .tt{font-size:10.5px;color:var(--dim);margin:4px 0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kcard .amt{font-family:var(--mono);font-weight:800;font-size:14px;color:var(--p)}
+.kcard .meta{display:flex;align-items:center;gap:7px;margin-top:8px;font-size:9.5px;color:var(--dim);font-family:var(--mono)}
+.kcard .meta .prob{margin-left:auto;font-weight:700}
+.kcard .hot{position:absolute;top:-5px;right:-5px;width:16px;height:16px;border-radius:50%;background:var(--mag);color:#fff;font-size:9px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 10px var(--mag);font-weight:800}
+.kdrop{border:1.5px dashed var(--line2);border-radius:10px;padding:12px;text-align:center;color:var(--dim);font-size:10.5px;display:none}
+.kcol.over .kdrop{display:block;border-color:var(--p);color:var(--p)}
+/* avatar */
+.av{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;color:#fff;flex:none;border:1.5px solid var(--panel);letter-spacing:.02em}
+.av.lg{width:34px;height:34px;font-size:12px}
+.av-stack{display:flex}
+.av-stack .av{margin-left:-7px}
+.av-stack .av:first-child{margin-left:0}
+/* funnel */
+.funnel{display:flex;flex-direction:column;gap:7px}
+.fstage{position:relative}
+.fstage .fbar{height:34px;border-radius:8px;display:flex;align-items:center;padding:0 12px;gap:9px;color:#fff;font-size:11.5px;font-weight:700;position:relative;overflow:hidden;transition:width 1s cubic-bezier(.3,1,.3,1);min-width:130px;cursor:default}
+.fstage .fbar::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.18) 50%,transparent 70%);transform:translateX(-100%);animation:shimmer 3.4s ease-in-out infinite;animation-delay:calc(var(--i)*.4s)}
+@keyframes shimmer{0%,60%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+.fstage .fbar .fn{font-family:var(--mono);margin-left:auto;font-size:12.5px}
+.fstage .fc{position:absolute;right:0;top:50%;transform:translateY(-50%);font-family:var(--mono);font-size:10px;color:var(--dim)}
+/* activity feed */
+.feed{display:flex;flex-direction:column;max-height:340px;overflow-y:auto}
+.frow{display:flex;gap:11px;padding:10px 2px;border-bottom:1px solid var(--line);animation:feedin .4s cubic-bezier(.3,1,.3,1) both}
+@keyframes feedin{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.frow:last-child{border-bottom:none}
+.frow .fi{width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex:none;font-size:12px;border:1px solid}
+.frow .fb{flex:1;min-width:0}
+.frow .fb b{font-size:12px;display:block}
+.frow .fb p{font-size:11px;color:var(--mut);margin-top:2px;line-height:1.45}
+.frow time{font-family:var(--mono);font-size:9.5px;color:var(--dim);flex:none;padding-top:3px}
+.fi.call{color:var(--sky);border-color:color-mix(in srgb,var(--sky) 40%,transparent);background:color-mix(in srgb,var(--sky) 10%,transparent)}
+.fi.email{color:var(--violet);border-color:color-mix(in srgb,var(--violet) 40%,transparent);background:color-mix(in srgb,var(--violet) 10%,transparent)}
+.fi.meeting{color:var(--amber);border-color:color-mix(in srgb,var(--amber) 40%,transparent);background:color-mix(in srgb,var(--amber) 10%,transparent)}
+.fi.deal{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent);background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.fi.note{color:var(--mut);border-color:var(--line2);background:var(--panel2)}
+.fi.system{color:var(--cyan);border-color:color-mix(in srgb,var(--cyan) 40%,transparent);background:color-mix(in srgb,var(--cyan) 10%,transparent)}
+.fi.sale{color:var(--mag);border-color:color-mix(in srgb,var(--mag) 40%,transparent);background:color-mix(in srgb,var(--mag) 10%,transparent)}
+.fi.task{color:var(--teal);border-color:color-mix(in srgb,var(--teal) 40%,transparent);background:color-mix(in srgb,var(--teal) 10%,transparent)}
+/* team workload */
+.teamrow{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
+.teamrow:last-child{border-bottom:none}
+.teamrow .ti{flex:1;min-width:0}
+.teamrow .ti b{font-size:12px;display:block}
+.teamrow .ti span{font-size:10px;color:var(--dim)}
+.teamrow .tw{width:130px;flex:none}
+.teamrow .tw .pbar{height:5px}
+.teamrow .th{font-family:var(--mono);font-size:10.5px;color:var(--mut);width:64px;text-align:right;flex:none}
+/* pulse */
+.pulse-big{display:flex;align-items:baseline;gap:10px;padding:0 var(--pad)}
+.pulse-big .n{font-size:34px;font-weight:800;font-family:var(--mono);letter-spacing:-.02em;color:var(--p);text-shadow:0 0 24px color-mix(in srgb,var(--p) 50%,transparent)}
+.pulse-big .u{font-size:11px;color:var(--mut)}
+.pulse-big .peak{margin-left:auto;font-size:10.5px;color:var(--dim);font-family:var(--mono)}
+.sysline{display:flex;gap:14px;padding:8px var(--pad) 0;font-family:var(--mono);font-size:9.5px;color:var(--dim);flex-wrap:wrap}
+.sysline i{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--ok);margin-right:5px;box-shadow:0 0 6px var(--ok)}
+/* tasks */
+.taskrow{display:flex;align-items:center;gap:11px;padding:10px 2px;border-bottom:1px solid var(--line);transition:.15s}
+.taskrow:last-child{border-bottom:none}
+.taskrow.done b{text-decoration:line-through;color:var(--dim)}
+.taskrow .tb{flex:1;min-width:0;cursor:pointer}
+.taskrow .tb b{font-size:12px;display:block}
+.taskrow .tb span{font-size:10px;color:var(--dim);font-family:var(--mono)}
+.taskrow .due{font-family:var(--mono);font-size:10px;flex:none;padding:3px 8px;border-radius:9px;border:1px solid var(--line2);color:var(--mut)}
+.taskrow .due.late{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent);background:color-mix(in srgb,var(--bad) 8%,transparent)}
+.taskrow .due.soon{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 8%,transparent)}
+.prio{font-family:var(--mono);font-size:9px;font-weight:800;padding:2px 6px;border-radius:5px;flex:none}
+.prio.P0{color:#fff;background:var(--bad)}
+.prio.P1{color:#160e02;background:var(--amber)}
+.prio.P2{color:#031018;background:var(--sky)}
+.prio.P3{color:var(--mut);background:var(--panel3)}
+/* misc */
+.sec-h .tag{font-size:9px;font-family:var(--mono);font-weight:800;letter-spacing:.14em;color:var(--p);border:1px solid color-mix(in srgb,var(--p) 45%,transparent);border-radius:9px;padding:2px 8px;background:color-mix(in srgb,var(--p) 8%,transparent)}
+.numflash{animation:numflash .6s}
+@keyframes numflash{0%{color:var(--p);text-shadow:0 0 16px var(--p)}100%{}}
+.kbd-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 22px}
+.kbd-row{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--mut);padding:6px 0;border-bottom:1px solid var(--line)}
+.kbd-row kbd{font-family:var(--mono);font-size:10px;color:var(--txt);border:1px solid var(--line2);border-bottom-width:2px;border-radius:6px;padding:2px 7px;background:var(--panel2);margin-left:4px}
+.reveal{opacity:0;transform:translateY(18px);transition:opacity .6s cubic-bezier(.3,1,.3,1),transform .6s cubic-bezier(.3,1,.3,1)}
+.reveal.in{opacity:1;transform:none}
+@media (max-width:1500px){.kanban{grid-template-columns:repeat(5,minmax(200px,1fr))}}
+@media (max-width:1280px){.g-kan{grid-template-columns:1fr}.launch-box{border-left:none;border-top:1px solid var(--line);padding-top:12px;margin-top:10px}}
+@media (max-width:860px){
+  .stepper{flex-wrap:wrap;gap:12px}.step{min-width:96px}
+  .kbd-grid{grid-template-columns:1fr}
+  .bud-top{flex-direction:column}
+  #palette{top:6vh}
+  .pulse-big .n{font-size:26px}
+}
+
+.due{font-family:var(--mono);font-size:10px;padding:3px 8px;border-radius:9px;border:1px solid var(--line2);color:var(--mut);display:inline-block;white-space:nowrap}
+.due.late{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent);background:color-mix(in srgb,var(--bad) 8%,transparent)}
+.due.soon{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 8%,transparent)}
+.b-Review{color:var(--violet);border-color:color-mix(in srgb,var(--violet) 45%,transparent);background:color-mix(in srgb,var(--violet) 10%,transparent)}
+
+/* ================= RESPONSIVE ================= */
+.g-trends{grid-template-columns:220px minmax(0,1fr) 280px}
+@media (max-width:1500px){.g-stats{grid-template-columns:repeat(2,1fr)}.g-4{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:1280px){
+  #deck{transform:translateX(103%)}
+  body.deck-open #deck{transform:none;box-shadow:var(--shadow)}
+  #main{margin-right:0}
+  #deckToggle{display:flex}
+  .g-7-5,.g-5-7,.g-8-4,.g-6-6,.g-trends{grid-template-columns:1fr}
+}
+@media (max-width:860px){
+  #rail{display:none}
+  #main{margin-left:0;padding-left:14px;padding-right:14px}
+  .g-stats,.g-3,.g-4{grid-template-columns:1fr}
+  #searchWrap{width:auto;flex:1}
+  #searchWrap kbd{display:none}
+  .logo span{display:none}
+  .rep-kpis{grid-template-columns:repeat(2,1fr)}
+  .frow{grid-template-columns:1fr}
+}
+@media print{
+  #top,#tabs,#rail,#deck,#scrim,.ctools,#toasts{display:none!important}
+  #main{margin:0;padding:10px}
+  body{background:#fff;color:#000}
+  .card{border-color:#ccc;break-inside:avoid}
+}
+/* ===== legibility pass: dim token meets WCAG AA on both canvases ===== */
+:root{--dim:#8ea0c6}
+html[data-theme="light"]{--dim:#57688c}
+.kpi-t .kt-l .lb{letter-spacing:.1em;line-height:1.3;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+
+<header id="top">
+  <div class="logo">
+    <div class="logo-mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></div>
+    <b>CORTEX</b><span>Admin · ULTRON</span>
+  </div>
+  <div id="searchWrap">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="gSearch" placeholder="Search items, categories, status…" autocomplete="off">
+    <kbd>/</kbd>
+  </div>
+  <button class="tbtn" id="palBtn" title="Command palette (Ctrl+K)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></svg></button>
+  <button class="tbtn" id="soundBtn" title="Sound on/off"></button>
+  <button class="tbtn" id="fsBtn" title="Fullscreen"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+  <button class="tbtn" id="notifBtn" title="Notifications"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6M10 19a2 2 0 0 0 4 0"/></svg><span class="bdg" id="notifBdg">5</span></button>
+  <button class="tbtn" id="themeBtn" title="Theme"></button>
+  <button class="tbtn" id="deckToggle" title="Control deck"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h13M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="19" cy="18" r="2"/></svg></button>
+  <button id="avatarBtn" title="Account">NW</button>
+</header>
+
+<nav id="tabs">
+  <button class="tab on" data-sec="overview"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg>Dashboard</button>
+  <button class="tab" data-sec="projects"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 7v7M12 7v10M16 7v4"/></svg>Projects</button>
+  <button class="tab" data-sec="crm"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>CRM</button>
+  <button class="tab" data-sec="trends">Trending</button>
+  <button class="tab" data-sec="audience">Audience</button>
+  <button class="tab" data-sec="revenue">Revenue</button>
+  <button class="tab" data-sec="items">Items</button>
+  <button class="tab" data-sec="regions">Regions</button>
+</nav>
+
+<aside id="rail">
+  <button class="preset on" data-preset="pulse" title="Pulse · cyan" style="background:linear-gradient(135deg,#22d3ee,#ff2e63)"></button>
+  <button class="preset" data-preset="emerald" title="Emerald" style="background:linear-gradient(135deg,#2dd4bf,#4ade80)"></button>
+  <button class="preset" data-preset="violet" title="Violet" style="background:linear-gradient(135deg,#a78bfa,#f472b6)"></button>
+  <button class="preset" data-preset="rose" title="Rose" style="background:linear-gradient(135deg,#ff2e63,#ff7847)"></button>
+  <button class="preset" data-preset="amber" title="Amber" style="background:linear-gradient(135deg,#ffb020,#ff7847)"></button>
+  <button class="preset" data-preset="slate" title="Slate" style="background:linear-gradient(135deg,#93a2c4,#38bdf8)"></button>
+  <div class="rail-div"></div>
+  <button class="rbtn" id="densityBtn" title="Density"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  <button class="rbtn" id="topBtn" title="Back to top"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg></button>
+  <div class="rail-sp"></div>
+  <button class="rbtn" id="railDeck" title="Control deck"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h13"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="19" cy="18" r="2"/></svg></button>
+</aside>
+
+<aside id="deck">
+  <div class="deck-h"><b>CONTROL DECK</b><span class="live-chip" id="liveChip"><i></i>LIVE</span></div>
+  <div class="ctl"><label>Time range</label>
+    <select id="cRange"><option value="7d">Last 7 days</option><option value="30d" selected>Last 30 days</option><option value="90d">Last 90 days</option><option value="12m">Last 12 months</option></select></div>
+  <div class="switchrow"><span>Live data feed</span><button class="sw on" id="cLive"></button></div>
+  <div class="ctl"><label>Feed interval <output id="oRate">3s</output></label><input type="range" id="cRate" min="1" max="10" value="3"></div>
+  <div class="ctl"><label>Curve smoothing <output id="oSmooth">65%</output></label><input type="range" id="cSmooth" min="0" max="100" value="65"></div>
+  <div class="ctl"><label>Neon glow <output id="oGlow">6px</output></label><input type="range" id="cGlow" min="0" max="16" value="6"></div>
+  <div class="ctl"><label>Data volatility <output id="oVol">35%</output></label><input type="range" id="cVol" min="0" max="100" value="35"></div>
+  <div class="ctl"><label>Animation speed <output id="oSpeed">1.0×</output></label><input type="range" id="cSpeed" min="25" max="200" value="100"></div>
+  <div class="switchrow"><span>Grid lines</span><button class="sw on" id="cGrid"></button></div>
+  <div class="switchrow"><span>Data points</span><button class="sw on" id="cPoints"></button></div>
+  <div class="switchrow"><span>Chart labels</span><button class="sw on" id="cLabels"></button></div>
+  <div class="deck-btns">
+    <button class="btn" id="cRandom"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>Shuffle</button>
+    <button class="btn" id="cReset"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>Reset</button>
+  </div>
+  <button class="btn btn-p" id="cExport" style="width:100%"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Export report</button>
+  <div class="deck-promo">
+    <b>View Full Report</b>
+    <p>Compiled KPIs, channel mix and regional breakdown — ready to print or share.</p>
+    <button class="btn" id="promoReport">Open report →</button>
+  </div>
+  <div class="deck-foot">CORTEX Admin · v5.0.0 ULTRON<br><span id="syncLine">all systems nominal</span></div>
+</aside>
+
+<main id="main">
+
+  <!-- ============ OVERVIEW ============ -->
+  <section id="overview">
+    <div class="sec-h"><h2>Mission Control</h2><span id="dateLine"></span><div class="rule"></div></div>
+    <div id="ticker" title="Live market tape — hover to pause, click to jump"><div class="tick-track" id="tickTrack"></div></div>
+
+    <div class="grid g-stats" style="margin-bottom:var(--gap)">
+      <div class="stat st-sky" style="--i:0" data-goto="audience"><svg class="ic" width="46" height="46" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm0 2c-4 0-8 2-8 5v2h16v-2c0-3-4-5-8-5z"/></svg>
+        <div class="lb">VISITORS</div><div class="num" id="kVisitors">84,965</div><span class="delta">▲ up 5.4%</span><svg class="spark" id="sp0" viewBox="0 0 200 44" preserveAspectRatio="none"></svg></div>
+      <div class="stat st-mag" style="--i:1" data-goto="revenue"><svg class="ic" width="46" height="46" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 2 7v10l10 5 10-5V7zm0 4 6 3-6 3-6-3z"/></svg>
+        <div class="lb">REVENUE</div><div class="num" id="kRevenue">$845,125</div><span class="delta">▼ down 1.8%</span><svg class="spark" id="sp1" viewBox="0 0 200 44" preserveAspectRatio="none"></svg></div>
+      <div class="stat st-amb" style="--i:2" data-goto="items"><svg class="ic" width="46" height="46" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4h-2l-1 2h2l3.6 7.6-1.4 2.4h12v-2h-9.4l1-2h7.4l3-8h-14z"/><circle cx="9" cy="20" r="2"/><circle cx="18" cy="20" r="2"/></svg>
+        <div class="lb">ORDERS</div><div class="num" id="kOrders">15,912</div><span class="delta">▲ up 9.5%</span><svg class="spark" id="sp2" viewBox="0 0 200 44" preserveAspectRatio="none"></svg></div>
+      <div class="stat st-vio" style="--i:3" data-goto="regions"><svg class="ic" width="46" height="46" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 10 10h-10z"/><path d="M14 2v8h8a8 8 0 0 0-8-8z"/></svg>
+        <div class="lb">CONVERSION</div><div class="num" id="kConv">4.86%</div><span class="delta">▲ up 0.4pt</span><svg class="spark" id="sp3" viewBox="0 0 200 44" preserveAspectRatio="none"></svg></div>
+    </div>
+    <div class="grid g-7-5">
+      <div class="card" style="--i:4">
+        <div class="card-h"><b>Social Media</b><span class="sub">engagement velocity</span><div class="sp"></div><div class="ctools" data-chart="social"></div></div>
+        <div class="legend" id="lg-social"></div>
+        <div class="card-b"><div id="ch-social"></div></div>
+      </div>
+      <div class="card" style="--i:5">
+        <div class="card-h"><b>Social Analysis</b><span class="sub">channels vs. reach</span><div class="sp"></div><div class="ctools" data-chart="analysis"></div></div>
+        <div class="legend" id="lg-analysis"></div>
+        <div class="card-b"><div id="ch-analysis"></div></div>
+      </div>
+    </div>
+    <div class="grid g-7-5" style="margin-top:var(--gap)">
+      <div class="card" style="--i:6">
+        <div class="card-h"><b>Realtime Pulse</b><span class="sub">visitors on site right now</span><div class="sp"></div><span class="live-chip" id="pulseChip"><i></i>STREAM</span><div class="ctools" data-chart="pulse" style="margin-left:8px"></div></div>
+        <div class="pulse-big"><span class="n" id="pulseNow">—</span><span class="u">online now</span><span class="peak" id="pulsePeak"></span></div>
+        <div class="card-b"><div id="ch-pulse"></div></div>
+        <div class="sysline" id="sysLine" style="padding-bottom:14px"></div>
+      </div>
+      <div class="card" style="--i:7">
+        <div class="card-h"><b>Operations Feed</b><span class="sub">events across every workspace</span><div class="sp"></div><button class="chip" id="feedPause" style="padding:3px 10px">⏸ Pause</button></div>
+        <div class="card-b"><div class="feed" id="opsFeed"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PROJECTS (ULTRON PM) ============ -->
+  <section id="projects">
+    <div class="sec-h"><h2>Projects</h2><span class="tag">PROJECT OPS</span><span id="pmSummary">portfolio · sprint 14</span><div class="rule"></div></div>
+
+    <div class="card" style="--i:0;margin-bottom:var(--gap)">
+      <div class="card-h"><b>Overall Progress</b><span class="sub">Atlas platform · release 5.0</span><div class="sp"></div><span class="live-chip"><i></i>ON TRACK</span></div>
+      <div class="card-b" style="display:flex;align-items:stretch;gap:8px;flex-wrap:wrap">
+        <div class="stepper" id="pmStepper" style="flex:1"></div>
+        <div class="launch-box" id="launchBox"></div>
+      </div>
+    </div>
+
+    <div class="grid g-3" style="margin-bottom:var(--gap)">
+      <div class="card" style="--i:1">
+        <div class="card-h"><b>Revenue on Projects</b><span class="sub">recognized to date</span></div>
+        <div class="card-b"><div class="kpi-t" id="kpiRev"></div></div>
+      </div>
+      <div class="card" style="--i:2">
+        <div class="card-h"><b>Total Hours on Projects</b><span class="sub">logged this quarter</span></div>
+        <div class="card-b"><div class="kpi-t" id="kpiHours"></div></div>
+      </div>
+      <div class="card" style="--i:3">
+        <div class="card-h"><b>Project Budget</b><span class="sub">burn vs. plan</span></div>
+        <div class="card-b" id="budBox"></div>
+      </div>
+    </div>
+
+    <div class="grid g-7-5" style="margin-bottom:var(--gap)">
+      <div class="card" style="--i:4">
+        <div class="card-h"><b>Sprint Burndown</b><span class="sub">sprint 14 · day 9 of 14 · 120 pts committed</span><div class="sp"></div><div class="ctools" data-chart="burndown"></div></div>
+        <div class="legend" id="lg-burndown"></div>
+        <div class="card-b"><div id="ch-burndown"></div>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:8px"><span class="badge b-Rejected" id="bdBehind">behind ideal</span><span style="color:var(--dim);font-size:11px" id="bdNote">scope risk — consider moving 2 stories to sprint 15</span></div>
+        </div>
+      </div>
+      <div class="card" style="--i:5">
+        <div class="card-h"><b>Team Workload</b><span class="sub">hours logged vs. capacity</span></div>
+        <div class="card-b" id="teamBox"></div>
+      </div>
+    </div>
+
+    <div class="card" style="--i:6;margin-bottom:var(--gap)">
+      <div class="card-h"><b>Delivery Timeline</b><span class="sub">11-week window · hover bars for detail</span><div class="sp"></div><span class="mono" style="font-size:10px;color:var(--p)">│ today</span></div>
+      <div class="card-b"><div class="gantt" id="ganttBox"></div></div>
+    </div>
+
+    <div class="grid g-7-5">
+      <div class="card" style="--i:7">
+        <div class="card-h"><b>Task Manager</b><span class="sub">deadlines computed live</span><div class="sp"></div>
+          <button class="btn" id="taskCsv" style="height:30px;font-size:11px">Export CSV</button></div>
+        <div class="tbl-tools" id="taskChips"></div>
+        <div class="tbl-wrap"><table id="taskTable" style="min-width:640px">
+          <thead><tr><th style="width:44px">Prio</th><th>Task</th><th>Assignee</th><th>Deadline</th><th>Status</th><th style="width:44px"></th></tr></thead>
+          <tbody id="taskBody"></tbody>
+        </table></div>
+        <div class="tbl-foot"><span id="taskCount"></span></div>
+      </div>
+      <div class="grid" style="gap:var(--gap)">
+        <div class="card" style="--i:8">
+          <div class="card-h"><b>Milestones</b><span class="sub">critical path</span></div>
+          <div class="card-b" id="mileBox"></div>
+        </div>
+        <div class="mini mini-dark" style="--i:9">
+          <div class="t" style="color:var(--p)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.5 2.5M16.5 16.5 19 19M5 19l2.5-2.5M16.5 7.5 19 5"/><circle cx="12" cy="12" r="3.5"/></svg>Smart Insights</div>
+          <div id="insightBox" style="margin-top:10px;display:flex;flex-direction:column;gap:8px"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <!-- ============ CRM (NEXACRM STYLE) ============ -->
+  <section id="crm">
+    <div class="sec-h"><h2>CRM</h2><span class="tag">REVENUE OPS</span><span id="crmSummary">companies · people · pipeline</span><div class="rule"></div></div>
+
+    <div class="grid g-stats" style="margin-bottom:var(--gap)">
+      <div class="stat st-sky" style="--i:0" data-goto="crmOpps"><svg class="ic" width="46" height="46" viewBox="0 0 24 24" fill="currentColor"><path d="M3 21V7l6-4v18zm8 0V9l10 4v8zm2-6h2v-2h-2zm0 4h2v-2h-2zM5 9h2V7H5zm0 4h2v-2H5zm0 4h2v-2H5z"/></svg>
+        <div class="lb">COMPANIES</div><div class="num" id="kCompanies">0</div><span class="delta" id="kCompaniesD">▲ 3 this month</span><svg class="spark" id="sp7" viewBox="0 0 200 44" preserveAspectRatio="none"></svg></div>
+      <div class="stat st-vio" style="--i:1" data-goto="crmOpps"><svg class="ic" width="46" height="46" viewBox="0 0 24 24" fill="currentColor"><path d="M9 11a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm0 2c-4 0-7 2-7 4.5V20h14v-2.5C16 15 13 13 9 13zm8-2a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm1 2.2c1.9.5 4 1.8 4 3.8V20h-4v-2.5a5 5 0 0 0-1.6-3.6z"/></svg>
+        <div class="lb">PEOPLE</div><div class="num" id="kPeople">0</div><span class="delta">▲ 12 this month</span><svg class="spark" id="sp8" viewBox="0 0 200 44" preserveAspectRatio="none"></svg></div>
+      <div class="stat st-mag" style="--i:2" data-goto="crmBoard"><svg class="ic" width="46" height="46" viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h16v3H4zm2 5h12v3H6zm2 5h8v3H8zm2 5h4v3h-4z"/></svg>
+        <div class="lb">OPEN PIPELINE</div><div class="num" id="kPipeline">$0</div><span class="delta" id="kPipelineD">14 open deals</span><svg class="spark" id="sp9" viewBox="0 0 200 44" preserveAspectRatio="none"></svg></div>
+      <div class="stat st-amb" style="--i:3" data-goto="crmBoard"><svg class="ic" width="46" height="46" viewBox="0 0 24 24" fill="currentColor"><path d="M5 3h14v2h3v4a5 5 0 0 1-5 5h-.4A6 6 0 0 1 13 17.9V20h4v2H7v-2h4v-2.1A6 6 0 0 1 7.4 14H7a5 5 0 0 1-5-5V5h3zm0 4H4v2a3 3 0 0 0 3 3zm14 0v5a3 3 0 0 0 3-3V7z"/></svg>
+        <div class="lb">WON · LAST 12M</div><div class="num" id="kWon">$0</div><span class="delta" id="kWonD">win rate —</span><svg class="spark" id="sp10" viewBox="0 0 200 44" preserveAspectRatio="none"></svg></div>
+    </div>
+
+    <div class="grid g-7-5" style="margin-bottom:var(--gap)">
+      <div class="card" style="--i:4">
+        <div class="card-h"><b>New Records</b><span class="sub">companies, people &amp; opportunities by month</span><div class="sp"></div><div class="ctools" data-chart="crmnew"></div></div>
+        <div class="legend" id="lg-crmnew"></div>
+        <div class="card-b"><div id="ch-crmnew"></div></div>
+      </div>
+      <div class="card" style="--i:5">
+        <div class="card-h"><b>Lifecycle Stages</b><span class="sub">account base · conversion</span></div>
+        <div class="card-b"><div class="funnel" id="funnelBox"></div></div>
+      </div>
+    </div>
+
+    <div class="card" style="--i:6;margin-bottom:var(--gap)" id="crmBoard">
+      <div class="card-h"><b>Pipeline Board</b><span class="sub">drag deals between stages · click for detail</span><div class="sp"></div>
+        <span class="chip on" id="pipeWeighted" style="cursor:default">weighted —</span>
+        <button class="btn btn-p" id="addDeal" style="height:30px;font-size:11px">+ New deal</button></div>
+      <div class="card-b"><div class="kanban" id="kanban"></div></div>
+    </div>
+
+    <div class="grid g-7-5" style="margin-bottom:var(--gap)">
+      <div class="card" style="--i:7" id="crmOpps">
+        <div class="card-h"><b>Opportunities</b><span class="sub">every deal, open and closed</span><div class="sp"></div>
+          <input id="dealQ" placeholder="Filter deals…" autocomplete="off" style="height:30px;width:150px;background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:0 10px;font-size:11.5px;outline:none">
+          <button class="btn" id="dealCsv" style="height:30px;font-size:11px">Export CSV</button></div>
+        <div class="tbl-tools" id="dealChips"></div>
+        <div class="tbl-wrap"><table id="dealTable" style="min-width:680px">
+          <thead><tr>
+            <th data-dsort="co">Company <span class="arr"></span></th>
+            <th data-dsort="amt">Amount <span class="arr"></span></th>
+            <th data-dsort="stage">Stage <span class="arr"></span></th>
+            <th>Owner</th>
+            <th data-dsort="prob">Prob <span class="arr"></span></th>
+            <th data-dsort="close">Close <span class="arr"></span></th>
+            <th style="width:44px"></th>
+          </tr></thead>
+          <tbody id="dealBody"></tbody>
+        </table></div>
+        <div class="tbl-foot"><span id="dealCount"></span></div>
+      </div>
+      <div class="card" style="--i:8">
+        <div class="card-h"><b>Activity</b><span class="sub">calls · emails · updates</span><div class="sp"></div><span class="live-chip"><i></i>LOGGING</span></div>
+        <div class="tbl-tools" id="actChips"></div>
+        <div class="card-b"><div class="feed" id="actFeed"></div></div>
+      </div>
+    </div>
+
+    <div class="grid g-6-6">
+      <div class="card" style="--i:9">
+        <div class="card-h"><b>Top Accounts</b><span class="sub">by annual recurring revenue</span><div class="sp"></div><span class="mono" style="font-size:11px;color:var(--p)" id="arrTotal"></span></div>
+        <div class="card-b" id="arrBox"></div>
+      </div>
+      <div class="card" style="--i:10">
+        <div class="card-h"><b>Tasks Due</b><span class="sub">open tasks in this window</span><div class="sp"></div><span class="mono" style="font-size:10px;color:var(--dim)" id="crmTaskCount"></span></div>
+        <div class="card-b" id="crmTasks"></div>
+      </div>
+    </div>
+  </section>
+  <!-- ============ TRENDS ============ -->
+  <section id="trends">
+    <div class="sec-h"><h2>Trending</h2><span>400+ new items in trending</span><div class="rule"></div></div>
+    <div class="grid g-trends">
+      <div class="grid" style="gap:var(--gap)">
+        <div class="mini mini-cream" style="--i:0"><div class="t"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M4 20V10h3v10zm6 0V4h3v16zm6 0v-7h3v7z"/></svg>Sales Stats</div><div class="s">70% up for '26</div><svg id="sp4" viewBox="0 0 180 40" style="margin-top:10px;width:100%"></svg></div>
+        <div class="mini mini-dark" style="--i:1"><div class="t"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--sky)" stroke-width="2"><path d="M6 6h15l-1.5 9h-12z"/><circle cx="9" cy="20" r="1.6"/><circle cx="18" cy="20" r="1.6"/><path d="M6 6 5 3H2"/></svg>Shopping Cart</div><div class="s" style="color:var(--mut)">2,340 active carts</div><div class="big" style="color:var(--sky)">$61.2k</div></div>
+        <div class="mini mini-vio" style="--i:2"><div class="t"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>Apartamentos</div><div class="s">128 units listed</div><div class="big">92%</div></div>
+      </div>
+      <div class="card" style="--i:1">
+        <div class="card-h"><b>Trending Items</b><span class="sub">live catalogue</span><div class="sp"></div>
+          <button class="btn" id="viewsBtn" style="height:30px;font-size:11px">Views ▾</button>
+          <button class="btn btn-p" id="addItem" style="height:30px;font-size:11px">+ New item</button></div>
+        <div class="tbl-tools" id="statusChips"></div>
+        <div id="bulkBar"><b id="bulkCount">0 selected</b>
+          <select id="bulkStatus"><option value="">Set status…</option><option>Approved</option><option>In Progress</option><option>Success</option><option>Rejected</option></select>
+          <button class="btn btn-bad" id="bulkDelete" style="height:30px;font-size:11px">Delete</button>
+          <button class="btn" id="bulkClear" style="height:30px;font-size:11px">Clear</button></div>
+        <div class="tbl-wrap"><table id="itemTable">
+          <thead><tr>
+            <th style="width:34px"><input type="checkbox" id="selAll"></th>
+            <th style="width:30px"></th>
+            <th data-sort="name">Item <span class="arr"></span></th>
+            <th data-sort="cat">Category <span class="arr"></span></th>
+            <th data-sort="price">Price <span class="arr"></span></th>
+            <th data-sort="stock">Stock <span class="arr"></span></th>
+            <th>Trend</th>
+            <th data-sort="status">Status <span class="arr"></span></th>
+            <th data-sort="updated">Updated <span class="arr"></span></th>
+            <th style="width:44px"></th>
+          </tr></thead>
+          <tbody id="itemBody"></tbody>
+        </table></div>
+        <div class="tbl-foot"><span id="tblCount"></span><div class="rule" style="flex:1;height:1px;background:var(--line)"></div>
+          <button class="btn" id="exportCsv" style="height:30px;font-size:11px">Export CSV</button></div>
+      </div>
+      <div class="grid" style="gap:var(--gap)">
+        <div class="mini mini-vio" style="--i:2;min-height:200px">
+          <div class="t" style="font-size:16px">Start Now</div>
+          <p style="font-size:11.5px;margin:8px 0 14px;line-height:1.6;opacity:.9">Offering discounts for online store and earn loyalty points.</p>
+          <button class="btn" id="joinBtn" style="background:#fff;color:#5b21b6;border:none">Join Now</button>
+          <svg viewBox="0 0 100 120" style="position:absolute;right:6px;bottom:0;width:86px;opacity:.95"><circle cx="62" cy="26" r="12" fill="#2b1a5e"/><path d="M50 40h24l8 34-6 40h-10l-2-30-6 30h-10l-4-40z" fill="#ff9a4d"/><path d="M50 44l-14 22 6 4 12-16z" fill="#ff9a4d"/><rect x="30" y="66" width="12" height="16" rx="2" fill="#ffd84d"/></svg>
+        </div>
+        <div class="mini mini-teal" style="--i:3"><div class="t"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M4 20V10h3v10zm6 0V4h3v16zm6 0v-7h3v7z"/></svg>Revenue</div><div class="s">70% up in '26</div><svg id="sp5" viewBox="0 0 220 44" style="margin-top:8px;width:100%"></svg></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ AUDIENCE ============ -->
+  <section id="audience">
+    <div class="sec-h"><h2>Audience</h2><span>sessions · devices · retention</span><div class="rule"></div></div>
+    <div class="grid g-6-6" style="margin-bottom:var(--gap)">
+      <div class="card" style="--i:0">
+        <div class="card-h"><b>Last Week</b><div class="sp"></div><div class="ctools" data-chart="week"></div></div>
+        <div class="legend" id="lg-week"></div>
+        <div class="card-b"><div id="ch-week"></div></div>
+      </div>
+      <div class="card" style="--i:1">
+        <div class="card-h"><b>Audience</b>
+          <div class="sp"></div>
+          <button class="chip on" id="audWeek" style="padding:3px 10px">Week</button>
+          <button class="chip" id="audMonth" style="padding:3px 10px">Month</button>
+          <div class="ctools" data-chart="audience"></div></div>
+        <div class="grid g-4" style="padding:0 var(--pad) 8px;gap:8px">
+          <div><div style="color:var(--dim);font-size:10.5px">Sessions</div><b class="mono" style="font-size:17px">14,125</b></div>
+          <div><div style="color:var(--dim);font-size:10.5px">Page Views</div><b class="mono" style="font-size:17px">75,951</b></div>
+          <div><div style="color:var(--dim);font-size:10.5px">Bounce Rate</div><b class="mono" style="font-size:17px">25.5%</b></div>
+          <div><div style="color:var(--dim);font-size:10.5px">Users</div><b class="mono" style="font-size:17px">15,125</b></div>
+        </div>
+        <div class="card-b"><div id="ch-audience"></div></div>
+      </div>
+    </div>
+    <div class="grid g-3">
+      <div class="card" style="--i:2"><div class="card-h"><b>Sessions Device</b><div class="sp"></div><div class="ctools" data-chart="devices"></div></div>
+        <div class="card-b"><div id="ch-devices"></div><div id="devLegend" style="margin-top:10px"></div></div></div>
+      <div class="card" style="--i:3"><div class="card-h"><b>Retention Gauges</b><span class="sub">cohort health</span></div>
+        <div class="card-b gauge-wrap" style="padding-top:16px">
+          <div class="gauge-c"><div id="g1"></div><div class="cap">Returning visitors week-over-week</div></div>
+          <div class="gauge-c"><div id="g2"></div><div class="cap">Trial → paid activation</div></div>
+        </div></div>
+      <div class="card" style="--i:4"><div class="card-h"><b>Total Growth</b><span class="sub">engagement index</span><div class="sp"></div><div class="ctools" data-chart="growth"></div></div>
+        <div class="card-b"><div id="ch-growth"></div></div></div>
+    </div>
+  </section>
+
+  <!-- ============ REVENUE ============ -->
+  <section id="revenue">
+    <div class="sec-h"><h2>Revenue</h2><span>accounts · sales · productivity</span><div class="rule"></div></div>
+    <div class="grid g-3" style="margin-bottom:var(--gap)">
+      <div class="card" style="--i:0"><div class="card-h"><b>Revenue Overview</b><span class="sub">key accounts</span></div>
+        <div class="card-b" id="revBars" style="padding-top:8px"></div></div>
+      <div class="card" style="--i:1"><div class="card-h"><b>Sales Progress</b><span class="sub">quarter target</span></div>
+        <div class="card-b" style="text-align:center;padding-top:10px">
+          <div id="salesRing" style="display:flex;justify-content:center"></div>
+          <button class="btn btn-p" id="genReport" style="width:100%;margin-top:14px;background:linear-gradient(135deg,var(--mag),#c81d4e);color:#fff">Generate Report</button>
+        </div></div>
+      <div class="grid" style="gap:var(--gap)">
+        <div class="mini mini-dark" style="--i:2;display:flex;align-items:center;gap:14px"><div style="width:40px;height:40px;border-radius:10px;background:var(--teal);display:flex;align-items:center;justify-content:center;color:#032620"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14m0 0-6-6m6 6 6-6"/></svg></div><div><div class="big" style="margin:0;color:var(--sky)">20k</div><div class="s" style="color:var(--mut)">Today income</div></div></div>
+        <div class="mini mini-yel" style="--i:3"><div style="display:flex;align-items:center;gap:12px"><svg id="sp6" viewBox="0 0 90 40" style="width:80px"></svg><div><div class="big" style="margin:0">21k</div><div class="s">Total visitors</div></div></div></div>
+        <div class="mini mini-dark" style="--i:4;display:flex;align-items:center;gap:14px"><div style="width:40px;height:40px;border-radius:10px;background:var(--green);display:flex;align-items:center;justify-content:center;color:#03230f"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg></div><div><div class="big" style="margin:0;color:var(--green)">205k</div><div class="s" style="color:var(--mut)">Monthly volume</div></div><div style="flex:1"></div></div>
+      </div>
+    </div>
+    <div class="grid g-7-5" style="margin-bottom:var(--gap)">
+      <div class="card" style="--i:5">
+        <div class="card-h"><b>Sales Overview</b>
+          <div class="sp"></div>
+          <div style="text-align:right"><div style="font-size:10px;color:var(--dim)">Revenue</div><b class="mono" style="color:var(--mag)">$208k</b></div>
+          <div style="text-align:right;margin-left:14px"><div style="font-size:10px;color:var(--dim)">Expense</div><b class="mono" style="color:var(--teal)">$39k</b></div>
+          <div style="text-align:right;margin-left:14px"><div style="font-size:10px;color:var(--dim)">Profit</div><b class="mono" style="color:var(--violet)">$25k</b></div>
+          <div class="ctools" data-chart="sales" style="margin-left:10px"></div></div>
+        <div class="legend" id="lg-sales"></div>
+        <div class="card-b"><div id="ch-sales"></div></div>
+      </div>
+      <div class="card" style="--i:6">
+        <div class="card-h"><b>Order Overview</b><div class="sp"></div>
+          <button class="chip on" id="ordM" style="padding:3px 10px">Monthly</button><button class="chip" id="ordW" style="padding:3px 10px">Weeks</button>
+          <div class="ctools" data-chart="orders"></div></div>
+        <div class="legend" id="lg-orders"></div>
+        <div class="card-b"><div id="ch-orders"></div></div>
+      </div>
+    </div>
+    <div class="grid g-3">
+      <div class="card" style="--i:7"><div class="card-h"><b>Plant Productivity</b><span class="sub">target 85.00%</span></div>
+        <div class="card-b"><div id="ch-prod"></div>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:10px"><span class="badge b-Success">5.0% ▲</span><span style="color:var(--dim);font-size:11px">vs. last cycle</span><div style="flex:1"></div><b class="mono" style="color:var(--sky);font-size:19px">88.11%</b></div></div></div>
+      <div class="card" style="--i:8"><div class="card-h"><b>Top Products</b><span class="sub">by revenue</span></div>
+        <div class="card-b" id="topProducts"></div></div>
+      <div class="card" style="--i:9"><div class="card-h"><b>Production By Unit</b><div class="sp"></div><div class="ctools" data-chart="units"></div></div>
+        <div class="legend" id="lg-units"></div>
+        <div class="card-b"><div id="ch-units"></div></div></div>
+    </div>
+  </section>
+
+  <!-- ============ ITEMS (anchor for table workflow) ============ -->
+  <section id="items">
+    <div class="sec-h"><h2>Items Workspace</h2><span>create · edit · reorder · bulk · saved views</span><div class="rule"></div></div>
+    <div class="grid g-8-4">
+      <div class="card" style="--i:0">
+        <div class="card-h"><b>Status Mix</b><span class="sub">live from catalogue</span></div>
+        <div class="card-b"><div id="ch-status"></div><div id="statusLegend" style="margin-top:8px"></div></div>
+      </div>
+      <div class="grid" style="gap:var(--gap)">
+        <div class="mini mini-dark" style="--i:1"><div class="t" style="color:var(--p)">Workflow</div><div class="s" style="color:var(--mut);line-height:1.7">Search from the top bar, filter by status chips, sort any column, drag the grip to reorder (manual sort), select rows for bulk actions, and open a row for the detail drawer. Deletes are undoable.</div></div>
+        <div class="mini mini-grn" style="--i:2"><div class="t">Catalogue health</div><div class="big" id="healthPct">—</div><div class="s">approved + success share</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ REGIONS ============ -->
+  <section id="regions">
+    <div class="sec-h"><h2>Regions</h2><span>sales by customer location</span><div class="rule"></div></div>
+    <div class="grid g-6-6">
+      <div class="card" style="--i:0"><div class="card-h"><b>Sales By Customer Location</b><span class="sub">click a hub to highlight its region</span></div>
+        <div class="card-b"><div id="ch-map"></div></div></div>
+      <div class="card" style="--i:1"><div class="card-h"><b>Regional Sales</b><div class="sp"></div><div class="ctools" data-chart="regional"></div></div>
+        <div class="card-b"><div id="ch-regional"></div><div id="regLegend" class="grid g-4" style="gap:6px;margin-top:10px"></div></div></div>
+    </div>
+  </section>
+</main>
+
+<!-- overlays -->
+<div id="scrim"></div>
+<div id="modal"></div>
+<div id="drawer"></div>
+<div id="notifPop" class="pop"></div>
+<div id="userPop" class="pop">
+  <button class="uitem" data-u="profile"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Profile</button>
+  <button class="uitem" data-u="deck"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h13"/></svg>Control deck</button>
+  <button class="uitem" data-u="report"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/></svg>Full report</button>
+  <button class="uitem" data-u="out" style="color:var(--bad)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>Sign out</button>
+</div>
+<div id="viewsPop" class="pop"></div>
+<div id="palScrim"></div>
+<div id="palette" role="dialog" aria-label="Command palette">
+  <div class="pal-in">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="palQ" placeholder="Search commands, pages, deals, items…" autocomplete="off" spellcheck="false">
+    <kbd>ESC</kbd>
+  </div>
+  <div id="palList"></div>
+  <div class="pal-foot"><span><kbd>↑↓</kbd>navigate</span><span><kbd>↵</kbd>run</span><span><kbd>esc</kbd>close</span><span class="sp"></span><span id="palCount"></span></div>
+</div>
+<div id="toasts"></div>
+<div id="tip"></div>
+
+<script>
+(function(){'use strict';
+/* ============ helpers ============ */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const fmt=n=>n.toLocaleString('en-US');
+const money=n=>'$'+fmt(Math.round(n));
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+let rng=mulberry32(20261206);
+const store={get(k,d){try{const v=localStorage.getItem('cortex_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('cortex_'+k,JSON.stringify(v))}catch(e){}}};
+const HUES=['#22d3ee','#ff2e63','#ffb020','#8b5cf6','#2dd4bf','#38bdf8','#4ade80','#f472b6'];
+/* ============ state ============ */
+const S={
+ preset:store.get('preset','pulse'),theme:store.get('theme','dark'),density:store.get('density','comfortable'),
+ range:'30d',live:true,rate:3,smooth:65,glow:6,vol:35,speed:1,grid:true,points:true,labels:true,
+ muted:store.get('muted',false),audMode:'week',ordMode:'m',
+ sort:'manual',dir:1,q:'',status:'All',sel:new Set(),hidden:{},regionHi:-1
+};
+document.documentElement.dataset.preset=S.preset;
+document.documentElement.dataset.theme=S.theme;
+document.documentElement.dataset.density=S.density;
+/* ============ data ============ */
+function labelsFor(range){
+ if(range==='7d')return['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+ if(range==='30d')return Array.from({length:30},(_,i)=>'D'+(i+1));
+ if(range==='90d')return Array.from({length:12},(_,i)=>'W'+(i+1));
+ return['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+}
+function wave(n,base,amp,seed){const r=mulberry32(seed);const out=[];let v=base;for(let i=0;i<n;i++){v=base+Math.sin(i*.55+seed)*amp*.6+Math.sin(i*.21)*amp*.4+(r()-.5)*amp*(S.vol/50);out.push(Math.max(2,v))}return out}
+const D={};
+function genData(){
+ const L=labelsFor(S.range),n=L.length;
+ D.labels=L;
+ D.social=[{name:'Engagement',color:HUES[0],vals:wave(n,20,16,7)}];
+ D.analysis=[{name:'Facebook',color:HUES[5],type:'bar',vals:wave(n,30,18,3)},{name:'Vine',color:HUES[2],type:'line',vals:wave(n,42,20,11)},{name:'Dribbble',color:HUES[1],type:'line',vals:wave(n,38,22,23)}];
+ D.week=[{name:'New users',color:HUES[1],vals:[72,84,98,96,86,102,90]},{name:'Old users',color:HUES[5],vals:[34,40,36,26,44,48,52]}];
+ D.audience=[{name:'Sessions',color:HUES[1],vals:wave(S.audMode==='week'?40:60,46,26,5)},{name:'Users',color:HUES[0],vals:wave(S.audMode==='week'?40:60,18,14,9)}];
+ D.growth=[{name:'Engagement',color:HUES[0],vals:wave(16,14,14,17)}];
+ D.sales=[{name:'Revenue',color:HUES[1],vals:wave(9,80,34,31)},{name:'Expense',color:HUES[4],vals:wave(9,34,14,37)},{name:'Profit',color:HUES[3],vals:wave(9,52,20,41)}];
+ D.orders=[{name:'Online',color:HUES[3],vals:wave(S.ordMode==='m'?7:12,52,30,43)},{name:'Retail',color:HUES[0],vals:wave(S.ordMode==='m'?7:12,38,20,47)},{name:'Partner',color:HUES[2],vals:wave(S.ordMode==='m'?7:12,30,16,53)}];
+ D.units=[{name:'Series A',color:HUES[2],vals:wave(8,60,30,61)},{name:'Series B',color:HUES[4],vals:wave(8,42,22,67)},{name:'Series C',color:HUES[5],vals:wave(8,50,26,71)}];
+ D.devices=[{name:'Desktop',val:4210,color:HUES[5]},{name:'Mobile',val:9510,color:HUES[1]},{name:'Tablet',val:2154,color:HUES[4]},{name:'Other',val:1240,color:HUES[2]}];
+ D.regional=[{name:'Ohio',val:30.5,color:HUES[5]},{name:'Texas',val:18.3,color:HUES[6]},{name:'UK',val:12.2,color:HUES[3]},{name:'Florida',val:10.1,color:HUES[7]},{name:'Berlin',val:8.5,color:HUES[2]},{name:'California',val:7.8,color:HUES[0]},{name:'Belgium',val:6.0,color:HUES[4]},{name:'Other',val:6.6,color:HUES[1]}];
+ D.rev=[{name:'Acme',v:65},{name:'Globex',v:85},{name:'Soylent Corp',v:40},{name:'Initech',v:90}];
+ D.prod=wave(24,60,30,83);
+ D.crmnew=[{name:'Companies',color:HUES[5],vals:wave(12,14,8,131)},{name:'People',color:HUES[3],vals:wave(12,34,16,137)},{name:'Opportunities',color:HUES[1],vals:wave(12,22,12,139)}];
+ D.burndown=[{name:'Ideal',color:'#5d6c92',w:1.4,dim:true,vals:Array.from({length:14},(_,i)=>+(120*(1-i/13)).toFixed(1))},{name:'Actual',color:HUES[1],vals:[120,114,109,101,96,88,81,74,66,null,null,null,null,null]}];
+ D.pulse=[{name:'Online',color:HUES[0],vals:wave(40,1250,240,151)}];
+ D.pulseLabels=D.pulse[0].vals.map((_,i)=>new Date(Date.now()-(39-i)*60000).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',hour12:false}));
+ D.lb={burndown:Array.from({length:14},(_,i)=>'D'+(i+1)),crmnew:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],pulse:D.pulseLabels};
+}
+genData();
+/* items */
+const ICONS=['🍺','⚙️','🧿','🏆','🎨','📱','💻','🎧','📷','🕹️','⌚','🔊'];
+const CATS=['Beverage','Machinery','Wellness','Awards','Creative','Mobile','Compute','Audio'];
+let items=store.get('items',null)||[
+ {id:'i1',name:'Vivamus consectetur',cat:'Beverage',price:250,stock:128,sold:340,status:'Approved',updated:2,icon:'🍺',color:'#ffb020'},
+ {id:'i2',name:'Phasellus venenatis',cat:'Machinery',price:589,stock:64,sold:212,status:'In Progress',updated:5,icon:'⚙️',color:'#38bdf8'},
+ {id:'i3',name:'Aliquam in magna',cat:'Wellness',price:1292,stock:22,sold:188,status:'Success',updated:1,icon:'🧿',color:'#2dd4bf'},
+ {id:'i4',name:'Duis faucibus lorem',cat:'Awards',price:99,stock:310,sold:420,status:'Rejected',updated:9,icon:'🏆',color:'#ffb020'},
+ {id:'i5',name:'Curabitur palette',cat:'Creative',price:149,stock:87,sold:265,status:'In Progress',updated:3,icon:'🎨',color:'#ff2e63'},
+ {id:'i6',name:'iPhone X relay',cat:'Mobile',price:1292,stock:41,sold:510,status:'Approved',updated:0,icon:'📱',color:'#8b5cf6'},
+ {id:'i7',name:'iMac studio',cat:'Compute',price:589,stock:18,sold:140,status:'Success',updated:4,icon:'💻',color:'#22d3ee'},
+ {id:'i8',name:'iPod classic',cat:'Audio',price:250,stock:205,sold:610,status:'Approved',updated:6,icon:'🎧',color:'#4ade80'}
+];
+let views=store.get('views',[]);
+let undoStack=null;
+const notifs=[
+ {id:1,t:'Revenue milestone',b:'Monthly revenue crossed $845k — 1.8% below forecast.',time:'2m',unread:true},
+ {id:2,t:'New order batch',b:'15,912 orders processed this cycle.',time:'18m',unread:true},
+ {id:3,t:'Item rejected',b:'“Duis faucibus lorem” failed QA review.',time:'1h',unread:true},
+ {id:4,t:'Region spike',b:'Ohio share climbed to 30.5% of regional sales.',time:'3h',unread:true},
+ {id:5,t:'Feed healthy',b:'Live telemetry nominal across 6 providers.',time:'5h',unread:true}
+];
+/* ============ sound ============ */
+const Snd={ctx:null,
+ init(){if(this.ctx||S.muted)return;try{this.ctx=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}},
+ env(f,d,type,g){if(!this.ctx||S.muted)return;const t=this.ctx.currentTime,o=this.ctx.createOscillator(),gn=this.ctx.createGain();o.type=type||'sine';o.frequency.value=f;gn.gain.setValueAtTime(0,t);gn.gain.linearRampToValueAtTime(g||.05,t+.01);gn.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(gn);gn.connect(this.ctx.destination);o.start(t);o.stop(t+d+.05)},
+ tick(){this.env(880,.06,'square',.02)},
+ ok(){this.env(523,.14,'sine',.05);setTimeout(()=>this.env(784,.2,'sine',.04),80)},
+ bad(){this.env(196,.22,'sawtooth',.04)},
+ pulse(){this.env(1320,.05,'sine',.012)}
+};
+function soundIcon(){$('soundBtn').innerHTML=S.muted
+ ?'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="m16 9 5 6M21 9l-5 6"/></svg>'
+ :'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a9 9 0 0 1 0 12"/></svg>'}
+soundIcon();
+function themeIcon(){$('themeBtn').innerHTML=S.theme==='dark'
+ ?'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
+ :'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'}
+themeIcon();
+/* ============ toast / confetti ============ */
+function toast(msg,undo){
+ const t=document.createElement('div');t.className='toast';
+ t.innerHTML='<span>'+msg+'</span>'+(undo?'<button>Undo</button>':'');
+ if(undo)t.querySelector('button').onclick=()=>{undo();t.remove()};
+ $('toasts').appendChild(t);
+ setTimeout(()=>{t.style.opacity='0';t.style.transition='.3s';setTimeout(()=>t.remove(),320)},4200);
+}
+function confetti(x,y){
+ const cols=HUES;
+ for(let i=0;i<26;i++){const c=document.createElement('div');c.className='confetti';
+  c.style.left=x+'px';c.style.top=y+'px';c.style.background=cols[i%cols.length];
+  c.style.setProperty('--dx',(Math.random()*220-110)+'px');c.style.setProperty('--dy',(Math.random()*-180-40)+'px');
+  document.body.appendChild(c);setTimeout(()=>c.remove(),1000)}
+}
+/* ============ tooltip ============ */
+const tip=$('tip');
+function showTip(html,x,y){tip.innerHTML=html;tip.classList.add('on');
+ const r=tip.getBoundingClientRect();
+ tip.style.left=clamp(x+14,8,innerWidth-r.width-8)+'px';
+ tip.style.top=clamp(y+14,8,innerHeight-r.height-8)+'px'}
+function hideTip(){tip.classList.remove('on')}
+/* ============ chart engine ============ */
+function pathFrom(pts,smooth){
+ if(pts.length<2)return'';
+ const t=smooth/100;
+ if(t<=0.02)return'M'+pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join('L');
+ let d='M'+pts[0][0]+','+pts[0][1];
+ for(let i=0;i<pts.length-1;i++){
+  const p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)];
+  const c1=[p1[0]+(p2[0]-p0[0])/6*t,p1[1]+(p2[1]-p0[1])/6*t];
+  const c2=[p2[0]-(p3[0]-p1[0])/6*t,p2[1]-(p3[1]-p1[1])/6*t];
+  d+='C'+c1[0].toFixed(1)+','+c1[1].toFixed(1)+' '+c2[0].toFixed(1)+','+c2[1].toFixed(1)+' '+p2[0].toFixed(1)+','+p2[1].toFixed(1);
+ }
+ return d;
+}
+function frame(w,h,pad){pad=pad||{};return{w,h,l:pad.l||34,r:pad.r||10,t:pad.t||12,b:pad.b||22}}
+function gridAndAxes(f,maxV,labels,tickEvery){
+ let s='';
+ const iw=f.w-f.l-f.r,ih=f.h-f.t-f.b;
+ if(S.grid)for(let g=0;g<=4;g++){const y=f.t+ih*g/4;s+='<line class="gridline" x1="'+f.l+'" y1="'+y+'" x2="'+(f.w-f.r)+'" y2="'+y+'"/>'}
+ if(S.labels){for(let g=0;g<=4;g++){const y=f.t+ih*g/4;s+='<text x="'+(f.l-6)+'" y="'+(y+3)+'" text-anchor="end">'+Math.round(maxV*(1-g/4))+'</text>'}
+  const every=tickEvery||Math.ceil(labels.length/8);
+  labels.forEach((lb,i)=>{if(i%every)return;const x=f.l+iw*(labels.length===1?.5:i/(labels.length-1));s+='<text x="'+x+'" y="'+(f.h-6)+'" text-anchor="middle">'+esc(lb)+'</text>'})}
+ s+='<line class="axis" x1="'+f.l+'" y1="'+(f.t+ih)+'" x2="'+(f.w-f.r)+'" y2="'+(f.t+ih)+'"/>';
+ return s;
+}
+function hitRects(f,n,key){
+ let s='';const iw=f.w-f.l-f.r;
+ for(let i=0;i<n;i++){const x=f.l+iw*(n===1?.5:i/(n-1));const w=iw/Math.max(1,n-1);
+  s+='<rect class="hit" data-i="'+i+'" data-chart="'+key+'" x="'+(x-w/2)+'" y="'+f.t+'" width="'+w+'" height="'+(f.h-f.t-f.b)+'"/>'}
+ return s;
+}
+function lineChart(key,series,labels,opts){
+ opts=opts||{};
+ const w=opts.w||600,h=opts.h||240,f=frame(w,h,opts.pad);
+ const vis=series.filter(s=>!S.hidden[key+s.name]);
+ const maxV=Math.max(10,...vis.flatMap(s=>s.vals))*1.15;
+ const iw=f.w-f.l-f.r,ih=f.h-f.t-f.b;
+ let s='<svg class="chart" viewBox="0 0 '+w+' '+h+'" data-key="'+key+'">';
+ s+=gridAndAxes(f,maxV,labels,opts.tickEvery);
+ vis.forEach((sr,si)=>{
+  const pts=sr.vals.map((v,i)=>v==null?null:[f.l+iw*(sr.vals.length===1?.5:i/(sr.vals.length-1)),f.t+ih*(1-v/maxV)]).filter(Boolean);
+  if(!pts.length)return;
+  const d=pathFrom(pts,S.smooth);
+  if(opts.area){s+='<path d="'+d+'L'+pts[pts.length-1][0]+','+(f.t+ih)+'L'+pts[0][0]+','+(f.t+ih)+'Z" fill="'+sr.color+'" opacity=".14"/>'}
+  s+='<path class="draw'+(sr.dim?'':' glowpath')+'" style="--c:'+sr.color+';animation-duration:'+(1.1/S.speed)+'s'+(sr.dim?';opacity:.6':'')+'" pathLength="1" d="'+d+'" fill="none" stroke="'+sr.color+'" stroke-width="'+(sr.w||2.4)+'" stroke-linecap="round"/>';
+  if(S.points&&!sr.dim)pts.forEach((p,i)=>{if(sr.vals.length>32&&i%3)return;s+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="3.4" fill="var(--panel)" stroke="'+sr.color+'" stroke-width="2"/>'});
+ });
+ s+=hitRects(f,labels.length,key)+'</svg>';
+ return s;
+}
+function barChart(key,series,labels,opts){
+ opts=opts||{};
+ const w=opts.w||600,h=opts.h||240,f=frame(w,h,opts.pad);
+ const vis=series.filter(s=>!S.hidden[key+s.name]);
+ const maxV=Math.max(10,...vis.flatMap(s=>s.vals))*1.15;
+ const iw=f.w-f.l-f.r,ih=f.h-f.t-f.b;
+ const n=labels.length,group=iw/n,bw=Math.min(26,group*.6/Math.max(1,vis.length));
+ let s='<svg class="chart" viewBox="0 0 '+w+' '+h+'" data-key="'+key+'">'+gridAndAxes(f,maxV,labels,opts.tickEvery);
+ const bars=vis.filter(v=>v.type!=='line'),lines=vis.filter(v=>v.type==='line');
+ bars.forEach((sr,si)=>{sr.vals.forEach((v,i)=>{
+  const x=f.l+group*i+group/2-(bars.length*bw)/2+si*bw;
+  const bh=ih*v/maxV;
+  s+='<rect class="barup glowpath" style="--c:'+sr.color+';animation-delay:'+(i*.03/S.speed)+'s;animation-duration:'+(0.7/S.speed)+'s" x="'+x+'" y="'+(f.t+ih-bh)+'" width="'+(bw-2)+'" height="'+bh+'" rx="3" fill="'+sr.color+'" opacity=".9"/>'})});
+ lines.forEach(sr=>{
+  const pts=sr.vals.map((v,i)=>[f.l+group*i+group/2,f.t+ih*(1-v/maxV)]);
+  s+='<path class="draw glowpath" style="--c:'+sr.color+';animation-duration:'+(1.1/S.speed)+'s" pathLength="1" d="'+pathFrom(pts,S.smooth)+'" fill="none" stroke="'+sr.color+'" stroke-width="2.6"/>';
+  if(S.points)pts.forEach(p=>{s+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="3" fill="'+sr.color+'"/>'});
+ });
+ s+=hitRects(f,n,key)+'</svg>';
+ return s;
+}
+function hbarChart(key,series,labels){
+ const w=300,h=250,f={w,h,l:8,r:34,t:8,b:8};
+ const vis=series.filter(s=>!S.hidden[key+s.name]);
+ const maxV=Math.max(10,...vis.flatMap(s=>s.vals))*1.1;
+ const ih=h-f.t-f.b,group=ih/labels.length,bh=Math.min(9,group*.7/Math.max(1,vis.length));
+ let s='<svg class="chart" viewBox="0 0 '+w+' '+h+'" data-key="'+key+'">';
+ labels.forEach((lb,i)=>{
+  const y=f.t+group*i+group/2;
+  if(S.labels)s+='<text x="'+f.l+'" y="'+(y-group*.32)+'">'+esc(lb)+'</text>';
+  vis.forEach((sr,si)=>{
+   const bw=(w-f.l-f.r)*sr.vals[i]/maxV;
+   s+='<rect class="barleft glowpath" style="--c:'+sr.color+';animation-delay:'+(i*.04/S.speed)+'s" x="'+f.l+'" y="'+(y-(vis.length*bh)/2+si*bh)+'" width="'+bw+'" height="'+(bh-1.5)+'" rx="3" fill="'+sr.color+'"/>'});
+  s+='<rect class="hit" data-i="'+i+'" data-chart="'+key+'" x="0" y="'+(f.t+group*i)+'" width="'+w+'" height="'+group+'"/>';
+ });
+ return s+'</svg>';
+}
+function donut(key,data,size,thick,center){
+ const w=size,h=size,cx=w/2,cy=h/2,r=(Math.min(w,h)-thick)/2-4;
+ const total=data.reduce((a,b)=>a+b.val,0);
+ const C=2*Math.PI*r;let off=0;
+ let s='<svg class="chart" viewBox="0 0 '+w+' '+h+'" data-key="'+key+'" style="max-width:'+size+'px;margin:0 auto">';
+ s+='<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="var(--panel3)" stroke-width="'+thick+'"/>';
+ data.forEach((d,i)=>{
+  const frac=d.val/total;
+  const hi=S.regionHi===i&&key==='regional';
+  s+='<circle class="seg" data-i="'+i+'" data-chart="'+key+'" cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="'+d.color+'" stroke-width="'+(hi?thick+5:thick)+'" stroke-dasharray="'+(frac*C-2)+' '+(C-frac*C+2)+'" stroke-dashoffset="'+(-off*C)+'" transform="rotate(-90 '+cx+' '+cy+')" style="filter:drop-shadow(0 0 var(--glow) '+d.color+')"/>';
+  off+=frac;
+ });
+ if(center)s+='<text x="'+cx+'" y="'+(cy-2)+'" text-anchor="middle" style="font-size:20px;fill:var(--txt);font-weight:800">'+center.top+'</text><text x="'+cx+'" y="'+(cy+16)+'" text-anchor="middle" style="font-size:9px">'+center.sub+'</text>';
+ return s+'</svg>';
+}
+function gauge(el,pct,color,label){
+ const w=130,h=130,cx=65,cy=65,r=50,C=2*Math.PI*r;
+ let s='<svg class="chart" viewBox="0 0 '+w+' '+h+'" style="max-width:130px">';
+ s+='<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="var(--panel3)" stroke-width="7" stroke-dasharray="4 5"/>';
+ s+='<circle class="seg" cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="'+color+'" stroke-width="7" stroke-linecap="round" stroke-dasharray="'+(pct/100*C)+' '+C+'" transform="rotate(-90 '+cx+' '+cy+')" style="filter:drop-shadow(0 0 var(--glow) '+color+')"/>';
+ const a=(-90+pct*3.6)*Math.PI/180;
+ s+='<circle cx="'+(cx+Math.cos(a)*r)+'" cy="'+(cy+Math.sin(a)*r)+'" r="6" fill="'+color+'" stroke="var(--panel)" stroke-width="2.5"/>';
+ s+='<text x="'+cx+'" y="'+(cy+7)+'" text-anchor="middle" style="font-size:22px;fill:var(--txt);font-weight:800">'+pct+'%</text></svg>';
+ el.innerHTML=s;
+}
+function spark(id,vals,color,fill){
+ const el=$(id);if(!el)return;
+ const w=200,h=44;
+ const max=Math.max(...vals),min=Math.min(...vals);
+ const pts=vals.map((v,i)=>[i/(vals.length-1)*w,4+(h-10)*(1-(v-min)/Math.max(1,max-min))]);
+ const d=pathFrom(pts,60);
+ el.innerHTML=(fill?'<path d="'+d+'L'+w+','+h+'L0,'+h+'Z" fill="'+color+'" opacity=".25"/>':'')+'<path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="2"/>';
+}
+/* ============ chart registry & render ============ */
+const CH={};
+function legend(key,series){
+ const el=$('lg-'+key);if(!el)return;
+ el.innerHTML=series.map(s=>'<span class="lg'+(S.hidden[key+s.name]?' off':'')+'" data-key="'+key+'" data-name="'+esc(s.name)+'"><i style="background:'+s.color+'"></i>'+esc(s.name)+'</span>').join('');
+}
+function tools(key){
+ document.querySelectorAll('.ctools[data-chart="'+key+'"]').forEach(el=>{
+  el.innerHTML='<button class="ctool" data-t="zoomout" data-key="'+key+'" title="Zoom out">−</button><button class="ctool" data-t="zoomin" data-key="'+key+'" title="Zoom in">+</button><button class="ctool" data-t="reset" data-key="'+key+'" title="Reset">⟳</button><button class="ctool" data-t="dl" data-key="'+key+'" title="Download SVG">⤓</button>';
+ });
+}
+const zoom={};
+function renderChart(key){
+ const z=zoom[key]||1;
+ const slice=arr=>z===1?arr:arr.slice(0,Math.max(3,Math.round(arr.length/z)));
+ let html='';
+ switch(key){
+  case 'social':{const ls=slice(D.labels);html=lineChart(key,D.social.map(s=>({...s,vals:slice(s.vals)})),ls,{area:true,h:250});legend(key,D.social);break}
+  case 'analysis':{const ls=slice(D.labels);html=barChart(key,D.analysis.map(s=>({...s,vals:slice(s.vals)})),ls,{h:250});legend(key,D.analysis);break}
+  case 'week':html=barChart(key,D.week,['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],{h:240});legend(key,D.week);break;
+  case 'audience':html=lineChart(key,D.audience,D.audience[0].vals.map((_,i)=>i+1+''),{area:true,h:210,tickEvery:8});break;
+  case 'growth':html=lineChart(key,D.growth,D.growth[0].vals.map((_,i)=>i+1+''),{h:210,tickEvery:3});break;
+  case 'sales':html=barChart(key,D.sales,['Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct'],{h:240});legend(key,D.sales);break;
+  case 'orders':html=lineChart(key,D.orders,D.orders[0].vals.map((_,i)=>S.ordMode==='m'?['Jan','Feb','Mar','Apr','May','Jun','Jul'][i]:'W'+(i+1)),{h:240});legend(key,D.orders);break;
+  case 'units':html=hbarChart(key,D.units,['Unit 01','Unit 02','Unit 03','Unit 04','Unit 05','Unit 06','Unit 07','Unit 08']);legend(key,D.units);break;
+  case 'devices':html=donut(key,D.devices,210,26,{top:fmt(D.devices.reduce((a,b)=>a+b.val,0)),sub:'sessions'});
+   $('devLegend').innerHTML=D.devices.map(d=>'<div class="kv"><span><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+d.color+';margin-right:7px"></i>'+d.name+'</span><span>'+fmt(d.val)+'</span></div>').join('');break;
+  case 'regional':html=donut(key,D.regional,230,34,{top:'100%',sub:'8 regions'});
+   $('regLegend').innerHTML=D.regional.map((d,i)=>'<div class="lg" data-reg="'+i+'" style="cursor:pointer;'+(S.regionHi===i?'color:var(--txt)':'')+'"><i style="background:'+d.color+'"></i>'+d.name+' <b class="mono" style="margin-left:auto">'+d.val+'%</b></div>').join('');break;
+  case 'status':{const counts=['Approved','In Progress','Success','Rejected'].map(st=>({name:st,val:items.filter(i=>i.status===st).length||0.001,color:st==='Approved'?HUES[5]:st==='In Progress'?HUES[2]:st==='Success'?HUES[6]:HUES[1]}));
+   html=donut(key,counts,190,24,{top:items.length,sub:'items'});
+   $('statusLegend').innerHTML=counts.map(c=>'<div class="kv"><span><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+c.color+';margin-right:7px"></i>'+c.name+'</span><span>'+items.filter(i=>i.status===c.name).length+'</span></div>').join('');break}
+  case 'pulse':{const ls=slice(D.pulseLabels);html=lineChart(key,D.pulse.map(s=>({...s,vals:slice(s.vals)})),ls,{h:150,area:true,tickEvery:8,pad:{l:40,r:10,t:10,b:20}});break}
+  case 'burndown':{const ls=slice(D.lb.burndown);html=lineChart(key,D.burndown.map(s=>({...s,vals:slice(s.vals)})),ls,{h:230});legend(key,D.burndown);break}
+  case 'crmnew':{const ls=slice(D.lb.crmnew);html=barChart(key,D.crmnew.map(s=>({...s,vals:slice(s.vals)})),ls,{h:240});legend(key,D.crmnew);break}
+  case 'prod':{const w=300,h=120,max=Math.max(...D.prod)*1.15;
+   const pts=D.prod.map((v,i)=>[i/(D.prod.length-1)*w,8+(h-20)*(1-v/max)]);
+   const d=pathFrom(pts,S.smooth);
+   html='<svg class="chart" viewBox="0 0 '+w+' '+h+'"><path d="'+d+'L'+w+','+h+'L0,'+h+'Z" fill="url(#prodgrad)" opacity=".5"/><defs><linearGradient id="prodgrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+HUES[4]+'"/><stop offset="1" stop-color="'+HUES[4]+'" stop-opacity="0"/></linearGradient></defs><path class="draw glowpath" style="--c:'+HUES[4]+'" pathLength="1" d="'+d+'" fill="none" stroke="'+HUES[4]+'" stroke-width="2.4"/></svg>';break}
+ }
+ const host=$('ch-'+key);if(host)host.innerHTML=html;
+ tools(key);
+}
+function renderAllCharts(){['social','analysis','week','audience','growth','sales','orders','units','devices','regional','status','prod','pulse','burndown','crmnew'].forEach(renderChart)}
+function renderStatics(){
+ gauge($('g1'),76,HUES[0]);gauge($('g2'),53,HUES[1]);
+ gauge($('salesRing'),67,HUES[1]);
+ $('salesRing').firstChild.style.maxWidth='170px';
+ $('revBars').innerHTML=D.rev.map(r=>'<div class="prow"><div class="l"><span>'+r.name+'</span><span>'+r.v+'%</span></div><div class="pbar"><i style="width:'+r.v+'%"></i></div></div>').join('');
+ const top=items.slice().sort((a,b)=>b.sold*b.price-a.sold*a.price).slice(0,3);
+ const total=top.reduce((a,b)=>a+b.sold*b.price,0);
+ $('topProducts').innerHTML=top.map(t=>'<div class="kv"><span>'+t.icon+' '+esc(t.name)+'</span><span style="color:var(--p)">'+money(t.price)+'</span></div>').join('')+
+  '<div style="margin-top:12px"><div class="l" style="display:flex;justify-content:space-between;font-size:12px"><span>Total Sales</span><b class="mono" style="color:var(--violet)">'+money(total/1000)+'k</b></div><div class="pbar" style="margin-top:6px"><i style="width:78%;background:linear-gradient(90deg,var(--violet),var(--mag))"></i></div></div>';
+ spark('sp0',wave(20,40,20,101),'#fff',true);spark('sp1',wave(20,40,20,102),'#fff',true);
+ spark('sp2',wave(20,40,20,103),'#fff',true);spark('sp3',wave(20,40,20,104),'#fff',true);
+ spark('sp4',wave(14,30,18,105),'#ff9a1f',true);spark('sp5',wave(18,30,18,106),'#033b33',true);spark('sp6',wave(14,30,20,107),'#1d4ed8',false);
+ const good=items.filter(i=>i.status==='Approved'||i.status==='Success').length;
+ $('healthPct').textContent=Math.round(good/Math.max(1,items.length)*100)+'%';
+ renderMap();
+}
+/* ============ world map ============ */
+const HUBS=[{name:'Ohio',x:96,y:62,val:30.5,reg:0},{name:'Texas',x:88,y:78,val:18.3,reg:1},{name:'UK',x:166,y:44,val:12.2,reg:2},{name:'Florida',x:102,y:82,val:10.1,reg:3},{name:'Berlin',x:182,y:44,val:8.5,reg:4},{name:'California',x:52,y:66,val:7.8,reg:5},{name:'Belgium',x:172,y:48,val:6.0,reg:6},{name:'Tokyo',x:306,y:64,val:6.6,reg:7}];
+function renderMap(){
+ const land=[
+ 'M18,32 L48,20 L96,22 L118,38 L112,52 L100,62 L92,76 L78,82 L60,72 L38,58 L24,46 Z',
+ 'M120,14 L148,10 L154,26 L132,32 Z',
+ 'M100,92 L124,88 L140,104 L134,130 L118,156 L108,134 L98,110 Z',
+ 'M162,34 L196,28 L206,44 L190,56 L168,52 Z',
+ 'M166,58 L200,56 L216,74 L210,100 L194,122 L184,106 L172,84 Z',
+ 'M206,24 L282,18 L322,34 L332,54 L312,70 L292,82 L272,92 L252,82 L232,72 L212,56 Z',
+ 'M236,74 L252,74 L246,96 Z',
+ 'M296,118 L326,112 L338,134 L322,150 L300,146 Z',
+ 'M300,52 L310,48 L312,60 L302,62 Z',
+ 'M262,96 L288,98 L292,106 L266,104 Z'
+ ];
+ let s='<svg class="chart" viewBox="0 0 360 180"><defs><pattern id="dotpat" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="1.4" cy="1.4" r="1" fill="var(--dim)" opacity=".55"/></pattern></defs>';
+ for(let gx=0;gx<=360;gx+=60)s+='<line x1="'+gx+'" y1="0" x2="'+gx+'" y2="180" stroke="var(--line)" stroke-width=".5"/>';
+ for(let gy=0;gy<=180;gy+=45)s+='<line x1="0" y1="'+gy+'" x2="360" y2="'+gy+'" stroke="var(--line)" stroke-width=".5"/>';
+ land.forEach(p=>{s+='<path class="mapland" d="'+p+'"/>'});
+ HUBS.forEach((h,i)=>{
+  const c=D.regional[h.reg].color;const hi=S.regionHi===h.reg;
+  s+='<g class="marker" data-reg="'+h.reg+'" data-hub="'+i+'"><circle class="pulse" cx="'+h.x+'" cy="'+h.y+'" r="7" fill="'+c+'" opacity=".5"/><circle class="core" cx="'+h.x+'" cy="'+h.y+'" r="'+(hi?5:3.4)+'" fill="'+c+'" stroke="var(--panel)" stroke-width="1.4" style="filter:drop-shadow(0 0 6px '+c+')"/>'+(S.labels?'<text x="'+(h.x+7)+'" y="'+(h.y+3)+'" style="font-size:7px;fill:var(--mut)">'+h.name+'</text>':'')+'</g>';
+ });
+ $('ch-map').innerHTML=s+'</svg>';
+}
+/* ============ table ============ */
+function filteredItems(){
+ let list=items.slice();
+ if(S.q){const q=S.q.toLowerCase();list=list.filter(i=>(i.name+' '+i.cat+' '+i.status).toLowerCase().includes(q))}
+ if(S.status!=='All')list=list.filter(i=>i.status===S.status);
+ if(S.sort!=='manual')list.sort((a,b)=>{const x=a[S.sort],y=b[S.sort];return(typeof x==='string'?x.localeCompare(y):x-y)*S.dir});
+ return list;
+}
+function renderChips(){
+ const sts=['All','Approved','In Progress','Success','Rejected'];
+ $('statusChips').innerHTML=sts.map(st=>{
+  const n=st==='All'?items.length:items.filter(i=>i.status===st).length;
+  return '<button class="chip'+(S.status===st?' on':'')+'" data-st="'+st+'">'+st+' <span class="n">'+n+'</span></button>'}).join('')+
+  (S.q?'<button class="chip on" id="clearQ">“'+esc(S.q)+'” ✕</button>':'');
+ const cq=$('clearQ');if(cq)cq.onclick=()=>{S.q='';$('gSearch').value='';renderTable()};
+}
+function renderTable(){
+ renderChips();
+ const list=filteredItems();
+ $('itemBody').innerHTML=list.map(i=>{
+  const sp=wave(10,30,18,i.id.charCodeAt(1)*7);
+  const max=Math.max(...sp),min=Math.min(...sp);
+  const pts=sp.map((v,k)=>[k/9*60,3+14*(1-(v-min)/Math.max(1,max-min))]).map(p=>p.join(',')).join(' ');
+  return '<tr data-id="'+i.id+'" class="'+(S.sel.has(i.id)?'sel':'')+'">'+
+  '<td><input type="checkbox" class="rowsel" data-id="'+i.id+'" '+(S.sel.has(i.id)?'checked':'')+'></td>'+
+  '<td><span class="grip'+(S.sort!=='manual'?' dis':'')+'" data-id="'+i.id+'" title="'+(S.sort==='manual'?'Drag to reorder':'Switch to manual sort to drag')+'">⠿</span></td>'+
+  '<td><div class="itemcell"><span class="itemic" style="background:color-mix(in srgb,'+i.color+' 18%,var(--panel2))">'+i.icon+'</span><div><b>'+esc(i.name)+'</b><span>'+esc(i.cat)+' · SKU '+i.id.toUpperCase()+'</span></div></div></td>'+
+  '<td style="color:var(--mut)">'+esc(i.cat)+'</td>'+
+  '<td class="mono">'+money(i.price)+'</td>'+
+  '<td class="mono" style="color:'+(i.stock<30?'var(--warn)':'var(--mut)')+'">'+i.stock+'</td>'+
+  '<td><svg width="60" height="20" viewBox="0 0 60 20"><polyline points="'+pts+'" fill="none" stroke="'+i.color+'" stroke-width="1.6"/></svg></td>'+
+  '<td><span class="badge b-'+i.status.replace(' ','')+'">'+i.status+'</span></td>'+
+  '<td class="mono" style="color:var(--dim)">'+(i.updated===0?'today':i.updated+'d ago')+'</td>'+
+  '<td><button class="rowbtn" data-open="'+i.id+'">→</button></td></tr>';
+ }).join('')||'<tr><td colspan="10" style="text-align:center;color:var(--dim);padding:30px">No items match — adjust search or filters.</td></tr>';
+ $('tblCount').textContent=list.length+' of '+items.length+' items · sort: '+(S.sort==='manual'?'manual':S.sort+(S.dir===1?' ↑':' ↓'));
+ $('selAll').checked=list.length>0&&list.every(i=>S.sel.has(i.id));
+ updateBulk();
+ document.querySelectorAll('thead th[data-sort]').forEach(th=>{
+  th.querySelector('.arr').textContent=th.dataset.sort===S.sort?(S.dir===1?'↑':'↓'):'';
+ });
+ renderChart('status');renderStatics();
+}
+function updateBulk(){
+ const n=S.sel.size;
+ $('bulkBar').classList.toggle('on',n>0);
+ $('bulkCount').textContent=n+' selected';
+}
+function saveItems(){store.set('items',items)}
+/* ============ drawer / modal ============ */
+function closeOverlays(){
+ $('scrim').classList.remove('on');$('modal').classList.remove('on');$('drawer').classList.remove('on');
+ $('notifPop').classList.remove('on');$('userPop').classList.remove('on');$('viewsPop').classList.remove('on');
+}
+function openModal(html){closeOverlays();$('modal').innerHTML=html;$('modal').classList.add('on');$('scrim').classList.add('on')}
+function openDrawer(html){closeOverlays();$('drawer').innerHTML=html;$('drawer').classList.add('on');$('scrim').classList.add('on')}
+function itemForm(i){
+ const it=i||{name:'',cat:CATS[0],price:100,stock:50,status:'Approved',icon:ICONS[0],color:HUES[0]};
+ return '<div class="m-h"><b>'+(i?'Edit item':'New item')+'</b><button class="tbtn" data-close>✕</button></div><div class="m-b"><form id="itemForm">'+
+ '<div id="fName"><label>Item name</label><input name="name" value="'+esc(it.name)+'" placeholder="e.g. Quantum relay"><div class="err">Name is required.</div></div>'+
+ '<div class="frow"><div><label>Category</label><select name="cat">'+CATS.map(c=>'<option'+(c===it.cat?' selected':'')+'>'+c+'</option>').join('')+'</select></div>'+
+ '<div><label>Status</label><select name="status">'+['Approved','In Progress','Success','Rejected'].map(c=>'<option'+(c===it.status?' selected':'')+'>'+c+'</option>').join('')+'</select></div></div>'+
+ '<div class="frow"><div id="fPrice"><label>Price ($)</label><input name="price" type="number" min="1" value="'+it.price+'"><div class="err">Price must be &gt; 0.</div></div>'+
+ '<div id="fStock"><label>Stock</label><input name="stock" type="number" min="0" value="'+it.stock+'"><div class="err">Stock must be ≥ 0.</div></div></div>'+
+ '<label>Icon</label><div style="display:flex;gap:6px;flex-wrap:wrap">'+ICONS.map(ic=>'<label style="margin:0;cursor:pointer"><input type="radio" name="icon" value="'+ic+'" '+(ic===it.icon?'checked':'')+' style="display:none"><span class="chip'+(ic===it.icon?' on':'')+'" data-icpick="'+ic+'" style="font-size:15px;padding:6px 10px">'+ic+'</span></label>').join('')+'</div>'+
+ '<div class="m-f"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-p" type="submit">'+(i?'Save changes':'Create item')+'</button></div></form></div>';
+}
+function bindItemForm(editId){
+ document.querySelectorAll('[data-icpick]').forEach(sp=>sp.onclick=()=>{
+  document.querySelectorAll('[data-icpick]').forEach(x=>x.classList.remove('on'));sp.classList.add('on');
+  sp.previousElementSibling.checked=true;
+ });
+ $('itemForm').onsubmit=e=>{
+  e.preventDefault();const f=new FormData(e.target);
+  const name=(f.get('name')||'').trim(),price=+f.get('price'),stock=+f.get('stock');
+  let ok=true;
+  $('fName').classList.toggle('bad',!name);if(!name)ok=false;
+  $('fPrice').classList.toggle('bad',!(price>0));if(!(price>0))ok=false;
+  $('fStock').classList.toggle('bad',!(stock>=0));if(!(stock>=0))ok=false;
+  if(!ok){Snd.bad();return}
+  const icon=f.get('icon')||ICONS[0];
+  const color=HUES[ICONS.indexOf(icon)%HUES.length];
+  if(editId){const it=items.find(x=>x.id===editId);Object.assign(it,{name,cat:f.get('cat'),status:f.get('status'),price,stock,icon,color,updated:0});toast('Saved — <b>'+esc(name)+'</b>')}
+  else{items.unshift({id:'i'+Date.now(),name,cat:f.get('cat'),status:f.get('status'),price,stock,sold:0,icon,color,updated:0});toast('Created — <b>'+esc(name)+'</b>')}
+  saveItems();closeOverlays();renderTable();Snd.ok();
+ };
+}
+function openItemDrawer(id){
+ const i=items.find(x=>x.id===id);if(!i)return;
+ const idx=items.indexOf(i);
+ openDrawer('<div class="d-h"><span class="itemic" style="width:44px;height:44px;font-size:20px;background:color-mix(in srgb,'+i.color+' 18%,var(--panel2))">'+i.icon+'</span><div style="flex:1"><b>'+esc(i.name)+'</b><div class="m">'+i.id.toUpperCase()+' · '+esc(i.cat)+'</div></div><button class="tbtn" data-close>✕</button></div>'+
+ '<div class="d-b"><span class="badge b-'+i.status.replace(' ','')+'" style="font-size:12px">'+i.status+'</span>'+
+ '<div style="margin:16px 0"><svg id="dSpark" viewBox="0 0 300 70" style="width:100%"></svg></div>'+
+ '<div class="kv"><span>Price</span><span>'+money(i.price)+'</span></div>'+
+ '<div class="kv"><span>Stock</span><span>'+i.stock+' units</span></div>'+
+ '<div class="kv"><span>Sold</span><span>'+fmt(i.sold)+'</span></div>'+
+ '<div class="kv"><span>Lifetime revenue</span><span style="color:var(--p)">'+money(i.sold*i.price)+'</span></div>'+
+ '<div class="kv"><span>Last update</span><span>'+(i.updated===0?'today':i.updated+'d ago')+'</span></div>'+
+ '<label style="display:block;font-size:11px;color:var(--mut);font-weight:700;margin:16px 0 6px">Quick status</label>'+
+ '<div style="display:flex;gap:6px;flex-wrap:wrap">'+['Approved','In Progress','Success','Rejected'].map(st=>'<button class="chip'+(st===i.status?' on':'')+'" data-qst="'+st+'">'+st+'</button>').join('')+'</div></div>'+
+ '<div class="d-f"><button class="btn btn-p" id="dEdit" style="flex:1">Edit</button><button class="btn" id="dUp">↑</button><button class="btn" id="dDown">↓</button><button class="btn btn-bad" id="dDel">Delete</button></div>');
+ spark('dSpark',wave(24,40,22,idx*13+3),i.color,true);
+ $('dEdit').onclick=()=>{openModal(itemForm(i));bindItemForm(i.id)};
+ $('dUp').onclick=()=>{if(idx>0){items.splice(idx,1);items.splice(idx-1,0,i);S.sort='manual';saveItems();renderTable();openItemDrawer(id);Snd.tick()}};
+ $('dDown').onclick=()=>{if(idx<items.length-1){items.splice(idx,1);items.splice(idx+1,0,i);S.sort='manual';saveItems();renderTable();openItemDrawer(id);Snd.tick()}};
+ $('dDel').onclick=()=>{deleteItems([id])};
+ document.querySelectorAll('[data-qst]').forEach(b=>b.onclick=()=>{i.status=b.dataset.qst;i.updated=0;saveItems();renderTable();openItemDrawer(id);Snd.ok()});
+}
+function deleteItems(ids){
+ const removed=ids.map(id=>({it:items.find(x=>x.id===id),idx:items.findIndex(x=>x.id===id)})).filter(r=>r.it).sort((a,b)=>a.idx-b.idx);
+ items=items.filter(x=>!ids.includes(x.id));
+ ids.forEach(id=>S.sel.delete(id));
+ saveItems();closeOverlays();renderTable();Snd.bad();
+ toast('Deleted '+removed.length+' item'+(removed.length>1?'s':''),()=>{
+  removed.forEach(r=>items.splice(Math.min(r.idx,items.length),0,r.it));
+  saveItems();renderTable();toast('Restored');Snd.ok();
+ });
+}
+/* ============ report ============ */
+function openReport(){
+ const good=items.filter(i=>i.status==='Approved'||i.status==='Success').length;
+ openModal('<div class="m-h"><b>Full Report — '+new Date().toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})+'</b><button class="tbtn" data-close>✕</button></div><div class="m-b">'+
+ '<div class="rep-kpis"><div class="rep-k"><div class="l">VISITORS</div><div class="v" style="color:var(--sky)">84,965</div></div><div class="rep-k"><div class="l">REVENUE</div><div class="v" style="color:var(--mag)">$845k</div></div><div class="rep-k"><div class="l">ORDERS</div><div class="v" style="color:var(--amber)">15,912</div></div><div class="rep-k"><div class="l">CATALOGUE</div><div class="v" style="color:var(--ok)">'+Math.round(good/Math.max(1,items.length)*100)+'%</div></div></div>'+
+ '<div class="rep-kpis" style="margin-top:10px"><div class="rep-k"><div class="l">PIPELINE</div><div class="v" style="color:var(--sky)">'+money(deals.filter(d=>!d.lost&&d.stage!=='Won').reduce((a,d)=>a+d.amt,0))+'</div></div><div class="rep-k"><div class="l">WON · 12M</div><div class="v" style="color:var(--ok)">'+money(deals.filter(d=>d.stage==='Won'&&!d.lost).reduce((a,d)=>a+d.amt,0))+'</div></div><div class="rep-k"><div class="l">OVERDUE</div><div class="v" style="color:var(--bad)">'+tasks.filter(t=>t.due<0&&t.st!=='done').length+'</div></div><div class="rep-k"><div class="l">SPRINT</div><div class="v" style="color:var(--amber)">9/14</div></div></div>'+
+ '<div class="grid g-6-6" style="gap:12px"><div><div style="font-size:11px;color:var(--mut);font-weight:700;margin-bottom:8px">CHANNEL MIX</div><div id="repDonut"></div></div><div><div style="font-size:11px;color:var(--mut);font-weight:700;margin-bottom:8px">KEY ACCOUNTS</div>'+D.rev.map(r=>'<div class="prow"><div class="l"><span>'+r.name+'</span><span>'+r.v+'%</span></div><div class="pbar"><i style="width:'+r.v+'%"></i></div></div>').join('')+'</div></div>'+
+ '<div class="m-f"><button class="btn" id="repCsv">Download CSV</button><button class="btn" id="repPrint">Print</button><button class="btn btn-p" data-close>Done</button></div></div>');
+ $('repDonut').innerHTML=donut('devices',D.devices,150,20,null);
+ $('repPrint').onclick=()=>window.print();
+ $('repCsv').onclick=exportCsv;
+}
+function exportCsv(){
+ const rows=[['id','name','category','price','stock','sold','status','updated_days']];
+ filteredItems().forEach(i=>rows.push([i.id,i.name,i.cat,i.price,i.stock,i.sold,i.status,i.updated]));
+ const csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='cortex-items.csv';a.click();
+ toast('CSV exported');Snd.ok();
+}
+/* ============ views ============ */
+function openViews(x,y){
+ closeOverlays();
+ const p=$('viewsPop');
+ p.innerHTML='<input id="viewName" placeholder="Name this view…"><button class="btn btn-p" id="viewSave" style="width:100%;height:30px;font-size:11px;margin-bottom:8px">Save current view</button>'+
+  (views.length?views.map((v,i)=>'<div class="vrow" data-v="'+i+'"><span>'+esc(v.name)+'</span><span class="del" data-vdel="'+i+'">✕</span></div>').join(''):'<div style="color:var(--dim);font-size:11px;padding:6px 10px">No saved views yet.</div>');
+ p.classList.add('on');
+ const r=p.getBoundingClientRect();
+ p.style.left=clamp(x-r.width/2,8,innerWidth-r.width-8)+'px';p.style.top=(y+8)+'px';
+ $('viewSave').onclick=()=>{
+  const name=$('viewName').value.trim()||('View '+(views.length+1));
+  views.push({name,q:S.q,status:S.status,sort:S.sort,dir:S.dir});
+  store.set('views',views);toast('View saved — <b>'+esc(name)+'</b>');openViews(x,y);Snd.ok();
+ };
+ p.querySelectorAll('[data-v]').forEach(row=>row.onclick=e=>{
+  if(e.target.dataset.vdel!=null){views.splice(+e.target.dataset.vdel,1);store.set('views',views);openViews(x,y);return}
+  const v=views[+row.dataset.v];Object.assign(S,{q:v.q,status:v.status,sort:v.sort,dir:v.dir});
+  $('gSearch').value=v.q;closeOverlays();renderTable();toast('Applied — <b>'+esc(v.name)+'</b>');
+ });
+}
+/* ============ notifications ============ */
+function renderNotifs(){
+ const un=notifs.filter(n=>n.unread).length;
+ $('notifBdg').style.display=un?'flex':'none';$('notifBdg').textContent=un;
+ $('notifPop').innerHTML='<div class="pop-h"><span>Notifications</span><button id="markAll">Mark all read</button></div>'+
+  notifs.map(n=>'<div class="nrow'+(n.unread?' unread':'')+'" data-n="'+n.id+'"><span class="nd"></span><div style="flex:1"><b>'+n.t+'</b><p>'+n.b+'</p></div><time>'+n.time+'</time></div>').join('');
+ $('markAll').onclick=()=>{notifs.forEach(n=>n.unread=false);renderNotifs();Snd.tick()};
+ $('notifPop').querySelectorAll('[data-n]').forEach(row=>row.onclick=()=>{const n=notifs.find(x=>x.id===+row.dataset.n);n.unread=false;renderNotifs();toast(n.t)});
+}
+renderNotifs();
+/* ============ live feed ============ */
+let liveTimer=null;
+function startLive(){
+ clearInterval(liveTimer);
+ $('liveChip').classList.toggle('off',!S.live);
+ if(!S.live)return;
+ liveTimer=setInterval(()=>{
+  ['social','audience','growth'].forEach(k=>{
+   D[k].forEach(sr=>{sr.vals.shift();const last=sr.vals[sr.vals.length-1];sr.vals.push(Math.max(3,last+(rng()-.5)*14*(S.vol/40)))});
+  });
+  renderChart('social');renderChart('audience');renderChart('growth');
+  const v=$('kVisitors');const cur=parseInt(v.textContent.replace(/,/g,''))+Math.round(rng()*40);
+  v.textContent=fmt(cur);
+  const o=$('kOrders');o.textContent=fmt(parseInt(o.textContent.replace(/,/g,''))+Math.round(rng()*8));
+  Snd.pulse();liveTickExtra();
+ },S.rate*1000);
+}
+/* ============ range / deck bindings ============ */
+function rangeFill(el){const p=(el.value-el.min)/(el.max-el.min)*100;el.style.setProperty('--v',p+'%')}
+document.querySelectorAll('input[type=range]').forEach(rangeFill);
+$('cRange').onchange=e=>{S.range=e.target.value;genData();zoomReset();renderAllCharts();Snd.tick()};
+function zoomReset(){Object.keys(zoom).forEach(k=>delete zoom[k])}
+$('cLive').onclick=e=>{S.live=!S.live;e.currentTarget.classList.toggle('on',S.live);startLive();Snd.tick()};
+$('cRate').oninput=e=>{S.rate=+e.target.value;$('oRate').textContent=S.rate+'s';rangeFill(e.target);startLive()};
+$('cSmooth').oninput=e=>{S.smooth=+e.target.value;$('oSmooth').textContent=S.smooth+'%';rangeFill(e.target);renderAllCharts()};
+$('cGlow').oninput=e=>{S.glow=+e.target.value;$('oGlow').textContent=S.glow+'px';rangeFill(e.target);document.documentElement.style.setProperty('--glow',S.glow+'px')};
+$('cVol').oninput=e=>{S.vol=+e.target.value;$('oVol').textContent=S.vol+'%';rangeFill(e.target)};
+$('cVol').onchange=()=>{genData();renderAllCharts()};
+$('cSpeed').oninput=e=>{S.speed=+e.target.value/100;$('oSpeed').textContent=S.speed.toFixed(1)+'×';rangeFill(e.target)};
+[['cGrid','grid'],['cPoints','points'],['cLabels','labels']].forEach(([id,key])=>{
+ $(id).onclick=e=>{S[key]=!S[key];e.currentTarget.classList.toggle('on',S[key]);renderAllCharts();renderStatics();Snd.tick()};
+});
+$('cRandom').onclick=()=>{rng=mulberry32(Date.now()&0xffff);genData();renderAllCharts();renderStatics();toast('Data shuffled');Snd.ok()};
+$('cReset').onclick=()=>{
+ Object.assign(S,{range:'30d',smooth:65,glow:6,vol:35,speed:1,grid:true,points:true,labels:true,live:true,rate:3});
+ $('cRange').value='30d';$('cSmooth').value=65;$('cGlow').value=6;$('cVol').value=35;$('cSpeed').value=100;$('cRate').value=3;
+ $('oSmooth').textContent='65%';$('oGlow').textContent='6px';$('oVol').textContent='35%';$('oSpeed').textContent='1.0×';$('oRate').textContent='3s';
+ document.documentElement.style.setProperty('--glow','6px');
+ ['cGrid','cPoints','cLabels','cLive'].forEach(id=>$(id).classList.add('on'));
+ document.querySelectorAll('input[type=range]').forEach(rangeFill);
+ rng=mulberry32(20261206);genData();zoomReset();renderAllCharts();renderStatics();startLive();toast('Deck reset');Snd.tick();
+};
+$('cExport').onclick=openReport;$('promoReport').onclick=openReport;$('genReport').onclick=openReport;
+/* ============ top bar ============ */
+$('gSearch').addEventListener('input',e=>{S.q=e.target.value;renderTable();
+ document.getElementById('trends').scrollIntoView({behavior:'smooth',block:'start'})});
+$('soundBtn').onclick=()=>{S.muted=!S.muted;store.set('muted',S.muted);soundIcon();if(!S.muted){Snd.init();Snd.ok()}toast(S.muted?'Sound muted':'Sound on')};
+$('themeBtn').onclick=()=>{S.theme=S.theme==='dark'?'light':'dark';store.set('theme',S.theme);document.documentElement.dataset.theme=S.theme;themeIcon();renderAllCharts();renderStatics();Snd.tick()};
+$('fsBtn').onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>toast('Fullscreen unavailable'))};
+$('notifBtn').onclick=e=>{e.stopPropagation();const on=$('notifPop').classList.contains('on');closeOverlays();if(!on)$('notifPop').classList.add('on')};
+$('avatarBtn').onclick=e=>{e.stopPropagation();const on=$('userPop').classList.contains('on');closeOverlays();if(!on)$('userPop').classList.add('on')};
+$('userPop').querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{
+ const a=b.dataset.u;closeOverlays();
+ if(a==='deck')document.body.classList.add('deck-open');
+ if(a==='report')openReport();
+ if(a==='profile')toast('Signed in as <b>Nova Wilkins</b> · Super Admin');
+ if(a==='out')toast('Session ended — see you soon');
+});
+$('deckToggle').onclick=()=>document.body.classList.toggle('deck-open');
+$('railDeck').onclick=()=>document.body.classList.toggle('deck-open');
+$('topBtn').onclick=()=>scrollTo({top:0,behavior:'smooth'});
+$('densityBtn').onclick=()=>{
+ const order=['compact','comfortable','spacious'];
+ S.density=order[(order.indexOf(S.density)+1)%3];
+ document.documentElement.dataset.density=S.density;store.set('density',S.density);
+ toast('Density: <b>'+S.density+'</b>');Snd.tick();
+};
+document.querySelectorAll('.preset').forEach(p=>p.onclick=()=>{
+ S.preset=p.dataset.preset;store.set('preset',S.preset);
+ document.documentElement.dataset.preset=S.preset;
+ document.querySelectorAll('.preset').forEach(x=>x.classList.toggle('on',x===p));
+ Snd.tick();
+});
+document.querySelectorAll('.preset').forEach(x=>x.classList.toggle('on',x.dataset.preset===S.preset));
+/* tabs + scrollspy */
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
+ document.getElementById(t.dataset.sec).scrollIntoView({behavior:'smooth'});
+});
+const spy=new IntersectionObserver(es=>{
+ es.forEach(en=>{if(en.isIntersecting){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.sec===en.target.id));
+ }});
+},{rootMargin:'-40% 0px -55% 0px'});
+document.querySelectorAll('main section').forEach(s=>spy.observe(s));
+/* stat cards goto */
+document.querySelectorAll('.stat[data-goto]').forEach(c=>c.onclick=()=>document.getElementById(c.dataset.goto).scrollIntoView({behavior:'smooth'}));
+/* ============ table events ============ */
+$('statusChips').addEventListener('click',e=>{
+ const c=e.target.closest('[data-st]');if(!c)return;S.status=c.dataset.st;renderTable();Snd.tick();
+});
+document.querySelectorAll('thead th[data-sort]').forEach(th=>th.onclick=()=>{
+ const k=th.dataset.sort;
+ if(S.sort===k)S.dir*=-1;else{S.sort=k;S.dir=1}
+ renderTable();Snd.tick();
+});
+$('selAll').onchange=e=>{
+ const list=filteredItems();
+ if(e.target.checked)list.forEach(i=>S.sel.add(i.id));else list.forEach(i=>S.sel.delete(i.id));
+ renderTable();
+};
+$('itemBody').addEventListener('click',e=>{
+ const cb=e.target.closest('.rowsel');
+ if(cb){cb.checked?S.sel.add(cb.dataset.id):S.sel.delete(cb.dataset.id);renderTable();return}
+ const open=e.target.closest('[data-open]');
+ if(open){openItemDrawer(open.dataset.open);return}
+ if(e.target.closest('.grip'))return;
+ const tr=e.target.closest('tr[data-id]');if(tr)openItemDrawer(tr.dataset.id);
+});
+$('bulkClear').onclick=()=>{S.sel.clear();renderTable()};
+$('bulkDelete').onclick=()=>deleteItems([...S.sel]);
+$('bulkStatus').onchange=e=>{
+ const st=e.target.value;if(!st)return;
+ items.forEach(i=>{if(S.sel.has(i.id)){i.status=st;i.updated=0}});
+ saveItems();renderTable();toast('Status → <b>'+st+'</b> for '+S.sel.size+' items');Snd.ok();e.target.value='';
+};
+$('addItem').onclick=()=>{openModal(itemForm(null));bindItemForm(null)};
+$('exportCsv').onclick=exportCsv;
+$('viewsBtn').onclick=e=>{e.stopPropagation();const r=e.currentTarget.getBoundingClientRect();openViews(r.left+r.width/2,r.bottom)};
+/* drag reorder */
+let dragId=null;
+$('itemBody').addEventListener('mousedown',e=>{
+ const g=e.target.closest('.grip');if(!g)return;
+ if(S.sort!=='manual'){toast('Switch to <b>manual</b> sort to drag rows');return}
+ dragId=g.dataset.id;
+ const tr=g.closest('tr');tr.draggable=true;
+});
+$('itemBody').addEventListener('dragstart',e=>{
+ const tr=e.target.closest('tr[data-id]');if(!tr||!dragId){e.preventDefault();return}
+ e.dataTransfer.setData('text/plain',dragId);e.dataTransfer.effectAllowed='move';
+});
+$('itemBody').addEventListener('dragover',e=>{
+ e.preventDefault();
+ const tr=e.target.closest('tr[data-id]');
+ document.querySelectorAll('#itemBody tr.dragover').forEach(x=>x.classList.remove('dragover'));
+ if(tr&&tr.dataset.id!==dragId)tr.classList.add('dragover');
+});
+$('itemBody').addEventListener('drop',e=>{
+ e.preventDefault();
+ const tr=e.target.closest('tr[data-id]');if(!tr||!dragId)return;
+ const from=items.findIndex(x=>x.id===dragId),to=items.findIndex(x=>x.id===tr.dataset.id);
+ if(from<0||to<0)return;
+ const [it]=items.splice(from,1);items.splice(to,0,it);
+ saveItems();renderTable();Snd.tick();
+});
+$('itemBody').addEventListener('dragend',()=>{
+ dragId=null;document.querySelectorAll('#itemBody tr').forEach(x=>{x.draggable=false;x.classList.remove('dragover')});
+});
+/* ============ chart interactions ============ */
+document.addEventListener('click',e=>{
+ const lg=e.target.closest('.lg[data-key]');
+ if(lg){const k=lg.dataset.key,n=lg.dataset.name;S.hidden[k+n]=!S.hidden[k+n];renderChart(k);Snd.tick();return}
+ const reg=e.target.closest('[data-reg]');
+ if(reg){S.regionHi=S.regionHi===+reg.dataset.reg?-1:+reg.dataset.reg;renderChart('regional');renderMap();Snd.tick();return}
+ const ct=e.target.closest('.ctool');
+ if(ct){
+  const k=ct.dataset.key,t=ct.dataset.t;
+  if(t==='zoomin')zoom[k]=clamp((zoom[k]||1)*1.5,1,6);
+  if(t==='zoomout')zoom[k]=clamp((zoom[k]||1)/1.5,1,6);
+  if(t==='reset')delete zoom[k];
+  if(t==='dl'){
+   const svg=document.querySelector('#ch-'+k+' svg');
+   if(svg){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([svg.outerHTML],{type:'image/svg+xml'}));a.download='cortex-'+k+'.svg';a.click();toast('SVG downloaded')}
+   return;
+  }
+  renderChart(k);Snd.tick();return;
+ }
+ if(e.target.closest('[data-close]')){closeOverlays();return}
+ if(!e.target.closest('.pop')&&!e.target.closest('#notifBtn')&&!e.target.closest('#avatarBtn')&&!e.target.closest('#viewsBtn')){
+  $('notifPop').classList.remove('on');$('userPop').classList.remove('on');$('viewsPop').classList.remove('on');
+ }
+});
+$('scrim').onclick=closeOverlays;
+/* chart hover tooltips */
+document.addEventListener('pointermove',e=>{
+ const hit=e.target.closest('.hit');
+ const seg=e.target.closest('.seg[data-chart]');
+ const marker=e.target.closest('.marker');
+ if(hit){
+  const k=hit.dataset.chart,i=+hit.dataset.i;
+  let rows='';
+  const series=k==='social'?D.social:k==='analysis'?D.analysis:k==='week'?D.week:k==='audience'?D.audience:k==='growth'?D.growth:k==='sales'?D.sales:k==='orders'?D.orders:k==='units'?D.units:k==='pulse'?D.pulse:k==='burndown'?D.burndown:k==='crmnew'?D.crmnew:null;
+  if(series){
+   const lb=k==='week'?['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][i]:(((D.lb&&D.lb[k])||D.labels)[i]||('#'+(i+1)));
+   rows='<div class="tt">'+esc(lb)+'</div>'+series.filter(s=>!S.hidden[k+s.name]&&s.vals[i]!=null).map(s=>'<div class="tr"><i style="background:'+s.color+'"></i>'+s.name+'<b>'+Math.round(s.vals[i]||0)+'</b></div>').join('');
+   showTip(rows,e.clientX,e.clientY);
+  }
+  return;
+ }
+ if(seg){
+  const k=seg.dataset.chart,i=+seg.dataset.i;
+  const data=k==='devices'?D.devices:k==='regional'?D.regional:null;
+  if(data){showTip('<div class="tt">'+data[i].name+'</div><div class="tr"><i style="background:'+data[i].color+'"></i>share<b>'+(k==='regional'?data[i].val+'%':fmt(data[i].val))+'</b></div>',e.clientX,e.clientY)}
+  return;
+ }
+ if(marker){
+  const h=HUBS[+marker.dataset.hub];
+  showTip('<div class="tt">'+h.name+'</div><div class="tr"><i style="background:'+D.regional[h.reg].color+'"></i>regional share<b>'+h.val+'%</b></div>',e.clientX,e.clientY);
+  return;
+ }
+ hideTip();
+});
+document.addEventListener('pointerdown',()=>Snd.init(),{once:true});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape')closeOverlays();
+ if(e.key==='/'&&document.activeElement!==$('gSearch')&&!$('palette').classList.contains('on')){e.preventDefault();$('gSearch').focus()}
+});
+/* join promo */
+$('joinBtn').onclick=e=>{
+ const b=e.currentTarget;b.textContent='Joined ✓';b.disabled=true;
+ confetti(e.clientX,e.clientY);Snd.ok();toast('Welcome to the loyalty program');
+};
+/* audience / orders toggles */
+$('audWeek').onclick=()=>{S.audMode='week';$('audWeek').classList.add('on');$('audMonth').classList.remove('on');genData();renderChart('audience')};
+$('audMonth').onclick=()=>{S.audMode='month';$('audMonth').classList.add('on');$('audWeek').classList.remove('on');genData();renderChart('audience')};
+$('ordM').onclick=()=>{S.ordMode='m';$('ordM').classList.add('on');$('ordW').classList.remove('on');genData();renderChart('orders')};
+$('ordW').onclick=()=>{S.ordMode='w';$('ordW').classList.add('on');$('ordM').classList.remove('on');genData();renderChart('orders')};
+/* ============================================================
+   ULTRON EXPANSION — projects · CRM · realtime · command palette
+   ============================================================ */
+const DAY=864e5;
+const today=new Date();today.setHours(0,0,0,0);
+const dOff=n=>new Date(today.getTime()+n*DAY);
+const dFmt=d=>d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
+const dISO=d=>d.toISOString().slice(0,10);
+const initials=n=>n.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+const AVHUES=['#38bdf8','#8b5cf6','#ff2e63','#ffb020','#2dd4bf','#4ade80','#f472b6','#ff7847'];
+function avColor(n){let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))>>>0;return AVHUES[h%AVHUES.length]}
+const av=(n,lg)=>'<span class="av'+(lg?' lg':'')+'" style="background:'+avColor(n)+'" title="'+esc(n)+'">'+initials(n)+'</span>';
+function visible(el){if(!el)return false;const r=el.getBoundingClientRect();return r.top<innerHeight&&r.bottom>0}
+function tween(el,to,f,dur){
+ if(!el)return;f=f||fmt;dur=dur||700;
+ const from=parseFloat(el.dataset.v||el.textContent.replace(/[^0-9.-]/g,''))||0;
+ el.dataset.v=to;const t0=performance.now();
+ (function step(t){const p=Math.min(1,(t-t0)/dur),e=1-Math.pow(1-p,3);
+  el.textContent=f(from+(to-from)*e);
+  if(p<1)requestAnimationFrame(step);})(t0);
+}
+function relTime(t){const m=Math.max(0,Math.round((Date.now()-t)/60000));return m<1?'now':m<60?m+'m':m<1440?Math.round(m/60)+'h':Math.round(m/1440)+'d'}
+const ICO={
+ grid:'<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/>',
+ kanban:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 7v7M12 7v10M16 7v4"/>',
+ brief:'<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>',
+ trend:'<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
+ users:'<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><path d="M16 4a4 4 0 0 1 0 8M22 21c0-3-2-4.5-4-5.3"/>',
+ dollar:'<path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+ box:'<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+ globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18"/>',
+ bolt:'<path d="M13 2 4 14h6l-1 8 9-12h-6z"/>',
+ sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+ shuffle:'<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>',
+ report:'<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/>',
+ down:'<path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ bell:'<path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6M10 19a2 2 0 0 0 4 0"/>',
+ deck:'<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h13"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/>',
+ key:'<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/>',
+ reset:'<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>',
+ check:'<path d="M20 6 9 17l-5-5"/>'
+};
+const ico=(n,s)=>'<svg width="'+(s||14)+'" height="'+(s||14)+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">'+(ICO[n]||ICO.bolt)+'</svg>';
+/* ============ PROJECTS data ============ */
+const PM={
+ phases:[{n:'Planning',st:'done',pct:100,sub:'12/12 tasks'},{n:'Design',st:'done',pct:100,sub:'28/28 tasks'},{n:'Development',st:'active',pct:64,sub:'41/64 tasks'},{n:'Testing',st:'wait',pct:0,sub:'0/18 tasks'},{n:'Launch',st:'wait',pct:0,sub:'checklist'}],
+ launch:dOff(45),
+ rev:{v:26150,t:24300},hours:{v:296,t:273},
+ budget:{total:52000,lines:[['Engineering',21400,HUES[5]],['Design',8600,HUES[3]],['QA & Testing',5200,HUES[4]],['Infrastructure',4900,HUES[2]],['Marketing',4160,HUES[1]]]},
+ team:[{n:'Nova Wilkins',role:'Product Lead',cap:32,log:26},{n:'Georg Weber',role:'Backend',cap:38,log:41},{n:'Paula Reyes',role:'Frontend',cap:36,log:30},{n:'Catherine Li',role:'Design',cap:32,log:24},{n:'Nancy Drew',role:'QA',cap:30,log:12},{n:'Miles Okafor',role:'DevOps',cap:34,log:29}]
+};
+let tasks=store.get('tasks',null)||[
+ {id:'t1',title:'Status update deck',proj:'Atlas Redesign',who:'Paula Reyes',due:-1,prio:'P2',st:'doing',h:3},
+ {id:'t2',title:'Finish UX optimizations',proj:'Atlas Redesign',who:'Catherine Li',due:-4,prio:'P1',st:'doing',h:12},
+ {id:'t3',title:'Configure mobile view',proj:'Atlas Redesign',who:'Nancy Drew',due:-10,prio:'P1',st:'todo',h:8},
+ {id:'t4',title:'Database connections',proj:'Core API',who:'Georg Weber',due:-24,prio:'P0',st:'doing',h:16},
+ {id:'t5',title:'Database live migration',proj:'Core API',who:'Georg Weber',due:-26,prio:'P0',st:'todo',h:20},
+ {id:'t6',title:'Payment webhook retries',proj:'Billing v2',who:'Miles Okafor',due:2,prio:'P1',st:'doing',h:6},
+ {id:'t7',title:'Onboarding empty states',proj:'Atlas Redesign',who:'Catherine Li',due:4,prio:'P2',st:'todo',h:5},
+ {id:'t8',title:'Load test checkout flow',proj:'Core API',who:'Nancy Drew',due:6,prio:'P1',st:'todo',h:9},
+ {id:'t9',title:'SSO enterprise rollout',proj:'Core API',who:'Georg Weber',due:9,prio:'P2',st:'todo',h:14},
+ {id:'t10',title:'Release notes v5.0',proj:'Launch',who:'Nova Wilkins',due:12,prio:'P3',st:'todo',h:2},
+ {id:'t11',title:'Accessibility audit fixes',proj:'Atlas Redesign',who:'Paula Reyes',due:1,prio:'P1',st:'review',h:7},
+ {id:'t12',title:'Churn alert emails',proj:'Billing v2',who:'Nova Wilkins',due:3,prio:'P2',st:'review',h:4}
+];
+const GANTT=[
+ {n:'Discovery & specs',team:'Product',s:-27,e:-14,p:100,c:HUES[5]},
+ {n:'Design system v3',team:'Design',s:-21,e:-6,p:100,c:HUES[3]},
+ {n:'Atlas UI rebuild',team:'Frontend',s:-12,e:12,p:64,c:HUES[0]},
+ {n:'Core API hardening',team:'Backend',s:-16,e:8,p:72,c:HUES[1]},
+ {n:'Billing v2',team:'Backend',s:-4,e:18,p:38,c:HUES[2]},
+ {n:'QA & regression',team:'QA',s:6,e:26,p:0,c:HUES[4]},
+ {n:'Perf & load testing',team:'DevOps',s:12,e:30,p:0,c:HUES[6]},
+ {n:'Launch campaign',team:'Marketing',s:24,e:44,p:0,c:HUES[7]}
+];
+const MILES=[{d:-14,n:'Specs sign-off',done:true},{d:-6,n:'Design freeze',done:true},{d:8,n:'API feature-complete'},{d:26,n:'QA exit criteria'},{d:45,n:'Public launch 🚀'}];
+const TST={todo:['To do','b-Approved'],doing:['In progress','b-InProgress'],review:['In review','b-Review'],done:['Done','b-Success']};
+const TF={f:'all'};
+/* ============ PROJECTS render ============ */
+function renderStepper(){
+ $('pmStepper').innerHTML=PM.phases.map((p,i)=>'<div class="step '+(p.st==='done'?'done':p.st==='active'?'active':'')+'"><div class="node">'+(p.st==='done'?'✓':i+1)+'</div><b>'+p.n+'</b><span>'+p.sub+'</span><div class="mini-bar"><i style="width:'+p.pct+'%"></i></div></div>').join('');
+ const days=Math.max(0,Math.round((PM.launch-today)/DAY));
+ $('launchBox').innerHTML='<div class="lb">PROJECTED LAUNCH</div><div class="dt">'+PM.launch.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})+'</div><div class="days">'+days+' <small>days</small></div>';
+}
+function gaugeT(el,value,target,color){
+ const ratio=value/target*100,arc=Math.min(100,ratio);
+ const cx=55,cy=55,r=44,C=2*Math.PI*r;
+ let s='<svg class="chart" viewBox="0 0 110 110" style="max-width:110px;flex:none">';
+ s+='<circle cx="55" cy="55" r="44" fill="none" stroke="var(--panel3)" stroke-width="7" stroke-dasharray="4 5"/>';
+ s+='<circle cx="55" cy="55" r="44" fill="none" stroke="'+color+'" stroke-width="7" stroke-linecap="round" stroke-dasharray="'+(arc/100*C)+' '+C+'" transform="rotate(-90 55 55)" style="filter:drop-shadow(0 0 var(--glow) '+color+')"/>';
+ const a=(-90+arc*3.6)*Math.PI/180;
+ s+='<circle cx="'+(cx+Math.cos(a)*r)+'" cy="'+(cy+Math.sin(a)*r)+'" r="5.5" fill="'+color+'" stroke="var(--panel)" stroke-width="2.5"/>';
+ s+='<text x="55" y="52" text-anchor="middle" style="font-size:19px;fill:var(--txt);font-weight:800">'+Math.round(ratio)+'%</text>';
+ s+='<text x="55" y="68" text-anchor="middle" style="font-size:8px">OF TARGET</text></svg>';
+ el.innerHTML=s;
+}
+function renderKpiTargets(){
+ const mk=(id,lb,v,t,color,f)=>{
+  const ratio=v/t*100,cls=ratio>=100?'good':ratio>=85?'warn':'bad';
+  $(id).innerHTML='<div class="kt-l"><div class="lb">'+lb+'</div><div class="v" style="color:'+color+'">'+f(v)+'</div><div class="tg">TARGET <b>'+f(t)+'</b></div><span class="pct '+cls+'">'+(ratio>=100?'▲':'▼')+' '+ratio.toFixed(1)+'% of target</span></div><div class="kt-g"></div>';
+  gaugeT($(id).querySelector('.kt-g'),v,t,color);
+ };
+ mk('kpiRev','REVENUE',PM.rev.v,PM.rev.t,HUES[1],v=>'$'+(v/1000).toFixed(2)+'K');
+ mk('kpiHours','HOURS',PM.hours.v,PM.hours.t,HUES[0],v=>v.toFixed(0));
+}
+function renderBudget(){
+ const B=PM.budget,spent=B.lines.reduce((a,l)=>a+l[1],0),rem=B.total-spent;
+ $('budBox').innerHTML='<div class="bud-top"><div class="bud-k"><div class="l">TOTAL</div><div class="v">'+money(B.total)+'</div></div><div class="bud-k"><div class="l">REMAINING</div><div class="v" style="color:'+(rem<8000?'var(--warn)':'var(--ok)')+'">'+money(rem)+'</div></div></div>'+
+ '<div class="bud-stack">'+B.lines.map((l,i)=>'<i data-bud="'+i+'" style="width:'+(l[1]/B.total*100)+'%;background:'+l[2]+'"></i>').join('')+'<i style="flex:1;background:var(--panel3)"></i></div>'+
+ '<div class="bud-note"><span class="badge b-Rejected">+8.2% over plan</span><span>at current burn rate</span></div>'+
+ B.lines.map(l=>'<div class="kv" style="padding:6px 0"><span><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+l[2]+';margin-right:7px"></i>'+l[0]+'</span><span>'+money(l[1])+'</span></div>').join('');
+}
+function renderTeam(){
+ $('teamBox').innerHTML=PM.team.map(m=>{
+  const r=m.log/m.cap,col=r>1?'var(--bad)':r>.85?'var(--warn)':'var(--ok)';
+  return '<div class="teamrow">'+av(m.n,true)+'<div class="ti"><b>'+m.n+'</b><span>'+m.role+'</span></div><div class="tw"><div class="pbar"><i style="width:'+Math.min(100,r*100)+'%;background:'+col+';box-shadow:0 0 8px '+col+'"></i></div></div><div class="th" style="color:'+col+'">'+m.log+'/'+m.cap+'h</div></div>';
+ }).join('');
+}
+function renderGantt(){
+ const S0=-28,S1=49,w=880,L=150,R=14,rowH=30,top=26,h=top+GANTT.length*rowH+18;
+ const X=d=>L+(w-L-R)*(d-S0)/(S1-S0);
+ let s='<svg viewBox="0 0 '+w+' '+h+'" class="chart" style="width:100%">';
+ for(let d=S0;d<=S1;d+=7){
+  s+='<line x1="'+X(d)+'" y1="'+(top-6)+'" x2="'+X(d)+'" y2="'+(h-12)+'" stroke="var(--line)" stroke-width="1"/>';
+  s+='<text x="'+X(d)+'" y="'+(top-12)+'" text-anchor="middle">'+dFmt(dOff(d))+'</text>';
+ }
+ GANTT.forEach((g,i)=>{
+  const y=top+i*rowH+6,bh=14;
+  s+='<text class="glab" x="4" y="'+(y+11)+'">'+esc(g.n)+'</text>';
+  s+='<g class="gbar" data-gbar="'+i+'"><rect class="bg" x="'+X(g.s)+'" y="'+y+'" width="'+(X(g.e)-X(g.s))+'" height="'+bh+'" rx="7" fill="'+g.c+'" opacity=".22"/>';
+  s+='<rect x="'+X(g.s)+'" y="'+y+'" width="'+Math.max(4,(X(g.e)-X(g.s))*g.p/100)+'" height="'+bh+'" rx="7" fill="'+g.c+'" style="filter:drop-shadow(0 0 5px '+g.c+')"/>';
+  s+='<text x="'+(X(g.e)+6)+'" y="'+(y+11)+'" style="fill:'+g.c+'">'+g.p+'%</text></g>';
+ });
+ s+='<line class="todayline" x1="'+X(0)+'" y1="'+(top-8)+'" x2="'+X(0)+'" y2="'+(h-12)+'"/>';
+ s+='<text x="'+X(0)+'" y="'+(h-2)+'" text-anchor="middle" style="fill:var(--p);font-weight:700">TODAY</text>';
+ const mx=X(45),my=top+GANTT.length*rowH+4;
+ s+='<path d="M'+mx+' '+(my-6)+'l6 6-6 6-6-6z" fill="var(--amber)" style="filter:drop-shadow(0 0 6px var(--amber))"/><text x="'+(mx-10)+'" y="'+(my+4)+'" text-anchor="end" style="fill:var(--amber)">LAUNCH</text>';
+ $('ganttBox').innerHTML=s+'</svg>';
+}
+function taskDue(t){
+ if(t.st==='done')return{cls:'',txt:'done'};
+ return t.due<0?{cls:'late',txt:(-t.due)+'d overdue'}:t.due===0?{cls:'soon',txt:'today'}:t.due<=3?{cls:'soon',txt:'in '+t.due+'d'}:{cls:'',txt:dFmt(dOff(t.due))};
+}
+function renderTaskChips(){
+ const fs=[['all','All'],['over','Overdue'],['doing','In progress'],['review','In review'],['done','Done']];
+ $('taskChips').innerHTML=fs.map(([k,lb])=>{
+  const n=k==='all'?tasks.length:k==='over'?tasks.filter(t=>t.due<0&&t.st!=='done').length:tasks.filter(t=>t.st===k).length;
+  return '<button class="chip'+(TF.f===k?' on':'')+'" data-tf="'+k+'">'+lb+' <span class="n">'+n+'</span></button>';
+ }).join('');
+}
+function renderTaskTable(){
+ renderTaskChips();
+ let list=tasks.slice();
+ if(TF.f==='over')list=list.filter(t=>t.due<0&&t.st!=='done');
+ else if(TF.f!=='all')list=list.filter(t=>t.st===TF.f);
+ list.sort((a,b)=>((a.st==='done')-(b.st==='done'))||a.due-b.due);
+ $('taskBody').innerHTML=list.map(t=>{
+  const d=taskDue(t),st=TST[t.st];
+  return '<tr data-task="'+t.id+'"'+(t.st==='done'?' style="opacity:.5"':'')+'><td><span class="prio '+t.prio+'">'+t.prio+'</span></td><td><b style="font-size:12.5px'+(t.st==='done'?';text-decoration:line-through':'')+'">'+esc(t.title)+'</b><div style="color:var(--dim);font-size:10px">'+esc(t.proj)+' · '+t.h+'h est</div></td><td><div style="display:flex;align-items:center;gap:7px">'+av(t.who)+'<span style="font-size:11.5px;color:var(--mut)">'+t.who.split(' ')[0]+'</span></div></td><td><span class="due '+d.cls+'">'+d.txt+'</span></td><td><span class="badge '+st[1]+'">'+st[0]+'</span></td><td><button class="rowbtn" data-topen="'+t.id+'">→</button></td></tr>';
+ }).join('')||'<tr><td colspan="6" style="text-align:center;color:var(--dim);padding:24px">Nothing here — switch filters.</td></tr>';
+ const over=tasks.filter(t=>t.due<0&&t.st!=='done').length;
+ $('taskCount').textContent=list.length+' of '+tasks.length+' tasks · '+over+' overdue';
+ $('pmSummary').textContent=over+' overdue · '+tasks.filter(t=>t.st!=='done'&&t.due>=0&&t.due<=7).length+' due this week · sprint day 9/14';
+ renderInsights();
+}
+function setTaskStatus(t,st,e){
+ t.st=st;store.set('tasks',tasks);
+ if(st==='done'){
+  const p=PM.phases[2];p.pct=Math.min(99,p.pct+2);p.sub=Math.round(64*p.pct/100)+'/64 tasks';
+  renderStepper();confetti(e?e.clientX:innerWidth/2,e?e.clientY:innerHeight/3);Snd.ok();
+  toast('Completed — <b>'+esc(t.title)+'</b>');
+  pushOps('task','<b>'+t.who.split(' ')[0]+'</b> completed '+esc(t.title));
+  pushNotif('Task completed',t.title+' — '+t.proj);
+ }else Snd.tick();
+ renderTaskTable();
+}
+function openTaskDrawer(id){
+ const t=tasks.find(x=>x.id===id);if(!t)return;
+ const d=taskDue(t);
+ openDrawer('<div class="d-h"><span class="prio '+t.prio+'" style="margin-top:4px">'+t.prio+'</span><div style="flex:1"><b>'+esc(t.title)+'</b><div class="m">'+esc(t.proj)+' · '+t.id.toUpperCase()+'</div></div><button class="tbtn" data-close>✕</button></div>'+
+ '<div class="d-b"><span class="badge '+TST[t.st][1]+'">'+TST[t.st][0]+'</span> <span class="due '+d.cls+'">'+d.txt+'</span>'+
+ '<div class="kv" style="margin-top:14px"><span>Assignee</span><span>'+t.who+'</span></div>'+
+ '<div class="kv"><span>Deadline</span><span>'+dFmt(dOff(t.due))+'</span></div>'+
+ '<div class="kv"><span>Estimate</span><span>'+t.h+'h</span></div>'+
+ '<div class="kv"><span>Priority</span><span>'+t.prio+'</span></div>'+
+ '<label style="display:block;font-size:11px;color:var(--mut);font-weight:700;margin:16px 0 6px">Quick status</label><div style="display:flex;gap:6px;flex-wrap:wrap">'+Object.keys(TST).map(k=>'<button class="chip'+(t.st===k?' on':'')+'" data-tst="'+k+'">'+TST[k][0]+'</button>').join('')+'</div></div>'+
+ '<div class="d-f"><button class="btn btn-p" id="tDone" style="flex:1">'+(t.st==='done'?'Reopen task':'✓ Mark done')+'</button><button class="btn" data-close>Close</button></div>');
+ document.querySelectorAll('[data-tst]').forEach(b=>b.onclick=()=>{setTaskStatus(t,b.dataset.tst);openTaskDrawer(id)});
+ $('tDone').onclick=e=>{setTaskStatus(t,t.st==='done'?'doing':'done',e);openTaskDrawer(id)};
+}
+function renderMilestones(){
+ $('mileBox').innerHTML=MILES.map(m=>'<div class="kv"><span>'+(m.done?'<span style="color:var(--ok)">✓</span> ':'<span style="color:var(--dim)">◇</span> ')+m.n+'</span><span style="color:'+(m.done?'var(--dim)':m.d<=10?'var(--warn)':'var(--mut)')+'">'+dFmt(dOff(m.d))+'</span></div>').join('');
+}
+function renderInsights(){
+ const over=tasks.filter(t=>t.due<0&&t.st!=='done');
+ const p0=over.filter(t=>t.prio==='P0').length;
+ const overloaded=PM.team.filter(m=>m.log>m.cap);
+ const open=deals.filter(d=>!d.lost&&d.stage!=='Won');
+ const weighted=open.reduce((a,d)=>a+d.amt*stageP(d.stage)/100,0);
+ const ins=[];
+ if(p0)ins.push(['bad',p0+' P0 task'+(p0>1?'s':'')+' overdue — escalate at standup']);
+ if(over.length)ins.push(['warn',over.length+' tasks overdue · oldest '+Math.max(...over.map(t=>-t.due))+' days']);
+ if(overloaded.length)ins.push(['warn',overloaded.map(m=>m.n.split(' ')[0]).join(', ')+' over capacity — rebalance assignments']);
+ ins.push(['ok','Weighted pipeline '+money(weighted)+' covers '+Math.round(weighted/PM.rev.t*100)+'% of revenue target']);
+ const bd=D.burndown[1].vals.filter(v=>v!=null),li=bd.length-1,ideal=120*(1-li/13);
+ ins.push([bd[li]>ideal?'warn':'ok','Sprint burndown '+Math.round(bd[li]-ideal)+' pts vs ideal — '+(bd[li]>ideal?'trim scope':'on pace')]);
+ $('insightBox').innerHTML=ins.slice(0,5).map(([c,txt])=>'<div style="display:flex;gap:8px;font-size:11.5px;line-height:1.5;color:var(--mut)"><span style="color:var(--'+c+');flex:none">●</span><span>'+txt+'</span></div>').join('');
+}
+function exportTasksCsv(){
+ const rows=[['id','task','project','assignee','deadline','priority','status','estimate_h']];
+ tasks.forEach(t=>rows.push([t.id,t.title,t.proj,t.who,dISO(dOff(t.due)),t.prio,TST[t.st][0],t.h]));
+ const csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='cortex-tasks.csv';a.click();
+ toast('Tasks CSV exported');Snd.ok();
+}
+/* ============ CRM data ============ */
+const STAGES=[{n:'Lead',c:HUES[5],p:10},{n:'Qualified',c:HUES[3],p:30},{n:'Proposal',c:HUES[2],p:55},{n:'Negotiation',c:HUES[7],p:75},{n:'Won',c:HUES[6],p:100}];
+const stageP=n=>{const s=STAGES.find(x=>x.n===n);return s?s.p:0};
+let deals=store.get('deals',null)||[
+ {id:'d1',co:'Acme Corp',title:'Platform license — 40 seats',amt:48000,stage:'Negotiation',owner:'Nova Wilkins',days:6,close:14,src:'Outbound',lost:false},
+ {id:'d2',co:'Globex',title:'Enterprise rollout · EU',amt:72000,stage:'Negotiation',owner:'Georg Weber',days:11,close:21,src:'Partner',lost:false},
+ {id:'d3',co:'Initech',title:'Analytics add-on',amt:31000,stage:'Negotiation',owner:'Paula Reyes',days:4,close:9,src:'Inbound',lost:false},
+ {id:'d4',co:'Stark Industries',title:'Global platform agreement',amt:88000,stage:'Proposal',owner:'Nova Wilkins',days:8,close:30,src:'Outbound',lost:false},
+ {id:'d5',co:'Wayne Enterprises',title:'Security suite · 3yr',amt:64000,stage:'Proposal',owner:'Miles Okafor',days:13,close:34,src:'Referral',lost:false},
+ {id:'d6',co:'Cyberdyne',title:'Automation pilot',amt:37000,stage:'Proposal',owner:'Catherine Li',days:5,close:26,src:'Inbound',lost:false},
+ {id:'d7',co:'Massive Dynamic',title:'Research lab licenses',amt:29000,stage:'Proposal',owner:'Paula Reyes',days:9,close:40,src:'Conference',lost:false},
+ {id:'d8',co:'Pied Piper',title:'Compression API tier',amt:32000,stage:'Qualified',owner:'Georg Weber',days:3,close:45,src:'Inbound',lost:false},
+ {id:'d9',co:'Wonka Labs',title:'Data pipeline suite',amt:21000,stage:'Qualified',owner:'Nancy Drew',days:7,close:52,src:'Webinar',lost:false},
+ {id:'d10',co:'Tyrell Corp',title:'Replicant analytics',amt:44000,stage:'Qualified',owner:'Nova Wilkins',days:2,close:48,src:'Outbound',lost:false},
+ {id:'d11',co:'Hooli',title:'Cloud migration',amt:12000,stage:'Lead',owner:'Miles Okafor',days:1,close:60,src:'Inbound',lost:false},
+ {id:'d12',co:'Vandelay',title:'Import/export module',amt:9500,stage:'Lead',owner:'Catherine Li',days:2,close:65,src:'Referral',lost:false},
+ {id:'d13',co:'Oscorp',title:'Biotech data room',amt:26000,stage:'Lead',owner:'Paula Reyes',days:0,close:70,src:'Conference',lost:false},
+ {id:'d14',co:'Aperture',title:'Testing portal',amt:15000,stage:'Lead',owner:'Nancy Drew',days:1,close:75,src:'Inbound',lost:false},
+ {id:'d15',co:'Soylent Corp',title:'Annual renewal · premium',amt:54000,stage:'Won',owner:'Nova Wilkins',days:12,close:-8,src:'Renewal',lost:false},
+ {id:'d16',co:'Umbrella',title:'Pharma compliance suite',amt:96000,stage:'Won',owner:'Georg Weber',days:20,close:-32,src:'Outbound',lost:false},
+ {id:'d17',co:'Northwind',title:'Starter → growth upgrade',amt:23000,stage:'Won',owner:'Paula Reyes',days:9,close:-55,src:'Inbound',lost:false},
+ {id:'d18',co:'Contoso',title:'Retail analytics',amt:41000,stage:'Won',owner:'Miles Okafor',days:15,close:-80,src:'Partner',lost:false}
+];
+const PEOPLE=[
+ {n:'Aria Vance',co:'Acme Corp',r:'VP Engineering'},{n:'Kenji Sato',co:'Globex',r:'CTO'},{n:'Lena Fischer',co:'Initech',r:'Head of Data'},{n:'Omar Haddad',co:'Stark Industries',r:'Procurement'},{n:'Ivy Chen',co:'Wayne Enterprises',r:'CISO'},{n:'Rex Alvarez',co:'Cyberdyne',r:'Robotics Lead'},{n:'Mara Jade',co:'Massive Dynamic',r:'Lab Director'},{n:'Dinesh C',co:'Pied Piper',r:'Founder'},{n:'Violet B',co:'Wonka Labs',r:'R&D Manager'},{n:'Eldon T',co:'Tyrell Corp',r:'Product VP'},{n:'Jack M',co:'Hooli',r:'Platform Eng'},{n:'Art V',co:'Vandelay',r:'Import Director'},{n:'Gwen S',co:'Oscorp',r:'Biotech Lead'},{n:'Caroline C',co:'Aperture',r:'QA Chief'},{n:'Penn P',co:'Soylent Corp',r:'CFO'},{n:'Albert W',co:'Umbrella',r:'Compliance'},{n:'Trudy C',co:'Northwind',r:'Ops Manager'},{n:'Bob V',co:'Contoso',r:'Retail Analyst'},{n:'Nadia R',co:'Acme Corp',r:'PM'},{n:'Tom H',co:'Globex',r:'SRE Lead'},{n:'Sara K',co:'Initech',r:'Analyst'},{n:'Leo M',co:'Stark Industries',r:'Architect'},{n:'Faye W',co:'Wayne Enterprises',r:'SecOps'},{n:'Hugo B',co:'Cyberdyne',r:'ML Engineer'}
+];
+const ACCOUNTS=[{co:'Globex',arr:182000},{co:'Umbrella',arr:164000},{co:'Stark Industries',arr:148000},{co:'Acme Corp',arr:121000},{co:'Wayne Enterprises',arr:112000},{co:'Soylent Corp',arr:96000},{co:'Tyrell Corp',arr:84000},{co:'Initech',arr:67000},{co:'Contoso',arr:58000},{co:'Pied Piper',arr:42000}];
+const FUNNEL=[['Lead',1240,HUES[5]],['MQL',860,HUES[0]],['SQL',520,HUES[3]],['Opportunity',310,HUES[2]],['Customer',180,HUES[6]]];
+let acts=[
+ {type:'deal',who:'Nova Wilkins',text:'moved <b>Globex</b> to Negotiation — $72,000',t:Date.now()-8*60000},
+ {type:'call',who:'Georg Weber',text:'called <b>Acme Corp</b> — confirmed budget',t:Date.now()-24*60000},
+ {type:'email',who:'Paula Reyes',text:'emailed <b>Initech</b> — sent proposal v2',t:Date.now()-47*60000},
+ {type:'meeting',who:'Miles Okafor',text:'meeting with <b>Wayne Enterprises</b> — security review',t:Date.now()-95*60000},
+ {type:'note',who:'Catherine Li',text:'note on <b>Cyberdyne</b> — champion identified',t:Date.now()-130*60000},
+ {type:'deal',who:'Nova Wilkins',text:'<b>Soylent Corp</b> renewal signed — $54,000 🏆',t:Date.now()-190*60000},
+ {type:'call',who:'Nancy Drew',text:'called <b>Wonka Labs</b> — booked demo',t:Date.now()-260*60000},
+ {type:'email',who:'Georg Weber',text:'emailed <b>Pied Piper</b> — shared case study',t:Date.now()-320*60000},
+ {type:'meeting',who:'Nova Wilkins',text:'meeting with <b>Stark Industries</b> — contract walkthrough',t:Date.now()-400*60000},
+ {type:'note',who:'Paula Reyes',text:'note on <b>Massive Dynamic</b> — procurement engaged',t:Date.now()-480*60000}
+];
+let crmTasks=store.get('crmtasks',null)||[
+ {id:'c1',title:'Follow up with Stark Industries',co:'Stark Industries',who:'Nova Wilkins',due:0,done:false},
+ {id:'c2',title:'Send revised proposal to Globex',co:'Globex',who:'Georg Weber',due:1,done:false},
+ {id:'c3',title:'Demo prep — Tyrell Corp',co:'Tyrell Corp',who:'Nova Wilkins',due:2,done:false},
+ {id:'c4',title:'Check procurement status at Acme',co:'Acme Corp',who:'Paula Reyes',due:-1,done:false},
+ {id:'c5',title:'Renewal check-in — Northwind',co:'Northwind',who:'Miles Okafor',due:4,done:false},
+ {id:'c6',title:'Intro call with Oscorp',co:'Oscorp',who:'Catherine Li',due:3,done:true}
+];
+const AF={f:'all'};
+const AFI={call:'✆',email:'✉',meeting:'◔',deal:'◆',note:'✎'};
+const DS={sort:'amt',dir:-1,q:'',stage:'All'};
+/* ============ CRM render ============ */
+function companiesN(){return new Set([...deals.map(d=>d.co),...ACCOUNTS.map(a=>a.co)]).size}
+function renderCrmKpis(){
+ const open=deals.filter(d=>!d.lost&&d.stage!=='Won');
+ const won=deals.filter(d=>d.stage==='Won'&&!d.lost);
+ const lost=deals.filter(d=>d.lost);
+ const pipe=open.reduce((a,d)=>a+d.amt,0),wonSum=won.reduce((a,d)=>a+d.amt,0);
+ tween($('kCompanies'),companiesN(),fmt,900);tween($('kPeople'),PEOPLE.length,fmt,900);
+ tween($('kPipeline'),pipe,money,900);tween($('kWon'),wonSum,money,900);
+ $('kPipelineD').textContent=open.length+' open deals';
+ $('kWonD').textContent='win rate '+Math.round(won.length/Math.max(1,won.length+lost.length)*100)+'%';
+ $('crmSummary').textContent=companiesN()+' companies · '+PEOPLE.length+' people · '+money(pipe)+' open';
+ spark('sp7',wave(20,30,16,201),'#fff',true);spark('sp8',wave(20,30,16,202),'#fff',true);
+ spark('sp9',wave(20,30,16,203),'#fff',true);spark('sp10',wave(20,30,16,204),'#fff',true);
+ $('arrTotal').textContent='Σ '+money(ACCOUNTS.reduce((a,x)=>a+x.arr,0))+' ARR';
+}
+function kcard(d){
+ const st=STAGES.find(s=>s.n===d.stage),hot=d.amt>=60000&&d.stage!=='Won';
+ return '<div class="kcard" draggable="true" data-deal="'+d.id+'">'+(hot?'<span class="hot">★</span>':'')+
+ '<div class="co">'+av(d.owner)+'<b>'+esc(d.co)+'</b></div><div class="tt">'+esc(d.title)+'</div>'+
+ '<div class="amt">'+money(d.amt)+'</div><div class="meta"><span>'+d.days+'d in stage</span><span>·</span><span>'+dFmt(dOff(d.close))+'</span><span class="prob" style="color:'+st.c+'">'+st.p+'%</span></div></div>';
+}
+let kDrag=null;
+function renderKanban(){
+ $('kanban').innerHTML=STAGES.map(st=>{
+  const ds=deals.filter(d=>d.stage===st.n&&!d.lost);
+  return '<div class="kcol" data-stage="'+st.n+'"><div class="kcol-h"><i style="background:'+st.c+'"></i><b>'+st.n.toUpperCase()+'</b><span class="n">'+ds.length+'</span><span class="sum">'+money(ds.reduce((a,d)=>a+d.amt,0))+'</span></div><div class="kcol-b">'+ds.map(kcard).join('')+'<div class="kdrop">Drop to move → '+st.n+'</div></div></div>';
+ }).join('');
+ const w=deals.filter(d=>!d.lost&&d.stage!=='Won').reduce((a,d)=>a+d.amt*stageP(d.stage)/100,0);
+ $('pipeWeighted').textContent='weighted '+money(w);
+ bindKanban();
+}
+function bindKanban(){
+ document.querySelectorAll('.kcard').forEach(c=>{
+  c.addEventListener('dragstart',e=>{kDrag=c.dataset.deal;e.dataTransfer.setData('text/plain',kDrag);e.dataTransfer.effectAllowed='move';c.classList.add('dragging')});
+  c.addEventListener('dragend',()=>{kDrag=null;c.classList.remove('dragging');document.querySelectorAll('.kcol.over').forEach(x=>x.classList.remove('over'))});
+  c.addEventListener('click',()=>openDealDrawer(c.dataset.deal));
+ });
+ document.querySelectorAll('.kcol').forEach(col=>{
+  col.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='move';col.classList.add('over')});
+  col.addEventListener('dragleave',e=>{if(!col.contains(e.relatedTarget))col.classList.remove('over')});
+  col.addEventListener('drop',e=>{e.preventDefault();col.classList.remove('over');const id=e.dataTransfer.getData('text/plain')||kDrag;if(id)moveDeal(id,col.dataset.stage)});
+ });
+}
+function moveDeal(id,stage){
+ const d=deals.find(x=>x.id===id);if(!d)return;
+ if(d.stage===stage&&!d.lost)return;
+ const from=d.lost?'Lost':d.stage;
+ d.stage=stage;d.lost=false;d.days=0;store.set('deals',deals);
+ logAct('deal',d.owner,'moved <b>'+esc(d.co)+'</b> '+from+' → '+stage+' — '+money(d.amt));
+ pushOps('deal','<b>'+esc(d.co)+'</b> '+from+' → '+stage+' · '+money(d.amt));
+ renderKanban();renderDealTable();renderCrmKpis();renderTicker();renderInsights();
+ if(stage==='Won'){confetti(innerWidth/2,innerHeight*.35);Snd.ok();toast('🏆 Won — <b>'+esc(d.co)+'</b> · '+money(d.amt));pushNotif('Deal won 🏆',d.co+' signed for '+money(d.amt))}
+ else{Snd.tick();toast('<b>'+esc(d.co)+'</b> → '+stage)}
+}
+function filteredDeals(){
+ let l=deals.slice();
+ if(DS.stage==='Lost')l=l.filter(d=>d.lost);
+ else if(DS.stage!=='All')l=l.filter(d=>d.stage===DS.stage&&!d.lost);
+ if(DS.q){const q=DS.q.toLowerCase();l=l.filter(d=>(d.co+' '+d.title+' '+d.owner+' '+d.stage).toLowerCase().includes(q))}
+ const prob=d=>d.lost?0:stageP(d.stage);
+ l.sort((a,b)=>{let x,y;if(DS.sort==='prob'){x=prob(a);y=prob(b)}else{x=a[DS.sort];y=b[DS.sort]}return(typeof x==='string'?x.localeCompare(y):x-y)*DS.dir});
+ return l;
+}
+function renderDealChips(){
+ const sts=['All',...STAGES.map(s=>s.n),'Lost'];
+ $('dealChips').innerHTML=sts.map(st=>{
+  const n=st==='All'?deals.length:st==='Lost'?deals.filter(d=>d.lost).length:deals.filter(d=>d.stage===st&&!d.lost).length;
+  return '<button class="chip'+(DS.stage===st?' on':'')+'" data-dst="'+st+'">'+st+' <span class="n">'+n+'</span></button>';
+ }).join('');
+}
+function renderDealTable(){
+ renderDealChips();
+ const l=filteredDeals();
+ $('dealBody').innerHTML=l.map(d=>{
+  const st=d.lost?{n:'Lost',c:'#ff2e63',p:0}:STAGES.find(s=>s.n===d.stage);
+  return '<tr data-drow="'+d.id+'"><td><div class="itemcell">'+av(d.owner)+'<div><b>'+esc(d.co)+'</b><span>'+esc(d.title)+'</span></div></div></td><td class="mono" style="color:var(--p);font-weight:700">'+money(d.amt)+'</td><td><span class="badge" style="color:'+st.c+';border-color:color-mix(in srgb,'+st.c+' 45%,transparent);background:color-mix(in srgb,'+st.c+' 10%,transparent)">'+st.n+'</span></td><td style="color:var(--mut);font-size:11.5px">'+d.owner.split(' ')[0]+'</td><td class="mono">'+(d.lost?'—':st.p+'%')+'</td><td class="mono" style="color:'+(d.close<0?'var(--dim)':d.close<=7?'var(--warn)':'var(--mut)')+'">'+dFmt(dOff(d.close))+'</td><td><button class="rowbtn" data-dopen="'+d.id+'">→</button></td></tr>';
+ }).join('')||'<tr><td colspan="7" style="text-align:center;color:var(--dim);padding:24px">No deals match.</td></tr>';
+ $('dealCount').textContent=l.length+' of '+deals.length+' opportunities · '+money(l.reduce((a,d)=>a+d.amt,0))+' total';
+ document.querySelectorAll('#dealTable th[data-dsort]').forEach(th=>{th.querySelector('.arr').textContent=th.dataset.dsort===DS.sort?(DS.dir===1?'↑':'↓'):''});
+}
+function openDealDrawer(id){
+ const d=deals.find(x=>x.id===id);if(!d)return;
+ const st=d.lost?{n:'Lost',c:'#ff2e63',p:0}:STAGES.find(s=>s.n===d.stage);
+ openDrawer('<div class="d-h">'+av(d.owner,true)+'<div style="flex:1"><b>'+esc(d.co)+'</b><div class="m">'+esc(d.title)+' · '+d.id.toUpperCase()+'</div></div><button class="tbtn" data-close>✕</button></div>'+
+ '<div class="d-b"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="mono" style="font-size:28px;font-weight:800;color:var(--p)">'+money(d.amt)+'</span><span class="badge" style="color:'+st.c+';border-color:color-mix(in srgb,'+st.c+' 45%,transparent);background:color-mix(in srgb,'+st.c+' 10%,transparent)">'+st.n+'</span></div>'+
+ '<div class="kv" style="margin-top:14px"><span>Owner</span><span>'+d.owner+'</span></div>'+
+ '<div class="kv"><span>Probability</span><span>'+(d.lost?'—':st.p+'%')+'</span></div>'+
+ '<div class="kv"><span>Weighted value</span><span>'+money(d.amt*st.p/100)+'</span></div>'+
+ '<div class="kv"><span>Source</span><span>'+d.src+'</span></div>'+
+ '<div class="kv"><span>Expected close</span><span>'+dFmt(dOff(d.close))+'</span></div>'+
+ '<div class="kv"><span>Days in stage</span><span>'+d.days+'</span></div>'+
+ '<label style="display:block;font-size:11px;color:var(--mut);font-weight:700;margin:16px 0 6px">Move to stage</label><div style="display:flex;gap:6px;flex-wrap:wrap">'+STAGES.map(s=>'<button class="chip'+(!d.lost&&d.stage===s.n?' on':'')+'" data-dmove="'+s.n+'">'+s.n+'</button>').join('')+'</div></div>'+
+ '<div class="d-f">'+(d.stage!=='Won'&&!d.lost?'<button class="btn btn-p" id="dWon" style="flex:1">🏆 Mark won</button>':'')+(!d.lost?'<button class="btn btn-bad" id="dLost">Mark lost</button>':'<button class="btn" id="dRestore" style="flex:1">Restore deal</button>')+'<button class="btn" data-close>Close</button></div>');
+ document.querySelectorAll('[data-dmove]').forEach(b=>b.onclick=()=>{
+  const wasLost=d.lost;d.lost=false;
+  moveDeal(id,b.dataset.dmove);
+  if(wasLost){store.set('deals',deals);renderKanban();renderDealTable();renderCrmKpis();renderTicker()}
+  openDealDrawer(id);
+ });
+ const w=$('dWon');if(w)w.onclick=()=>{moveDeal(id,'Won');openDealDrawer(id)};
+ const l=$('dLost');if(l)l.onclick=()=>{
+  d.lost=true;store.set('deals',deals);closeOverlays();
+  renderKanban();renderDealTable();renderCrmKpis();renderTicker();renderInsights();Snd.bad();
+  logAct('deal',d.owner,'marked <b>'+esc(d.co)+'</b> as lost — '+money(d.amt));
+  toast('Lost — <b>'+esc(d.co)+'</b>',()=>{d.lost=false;store.set('deals',deals);renderKanban();renderDealTable();renderCrmKpis();renderTicker();toast('Restored');Snd.ok()});
+ };
+ const r=$('dRestore');if(r)r.onclick=()=>{d.lost=false;store.set('deals',deals);renderKanban();renderDealTable();renderCrmKpis();renderTicker();openDealDrawer(id);Snd.ok()};
+}
+function openDealForm(){
+ openModal('<div class="m-h"><b>New opportunity</b><button class="tbtn" data-close>✕</button></div><div class="m-b"><form id="dealForm">'+
+ '<div id="dfCo"><label>Company</label><input name="co" placeholder="e.g. Northwind Traders"><div class="err">Company is required.</div></div>'+
+ '<label>Deal title</label><input name="title" placeholder="e.g. Platform license — 40 seats" value="Platform license">'+
+ '<div class="frow"><div id="dfAmt"><label>Amount ($)</label><input name="amt" type="number" min="1" value="25000"><div class="err">Amount must be &gt; 0.</div></div>'+
+ '<div><label>Stage</label><select name="stage">'+STAGES.map(s=>'<option'+(s.n==='Lead'?' selected':'')+'>'+s.n+'</option>').join('')+'</select></div></div>'+
+ '<div class="frow"><div><label>Owner</label><select name="owner">'+PM.team.map(m=>'<option>'+m.n+'</option>').join('')+'</select></div>'+
+ '<div><label>Close in (days)</label><input name="close" type="number" min="0" value="30"></div></div>'+
+ '<div class="m-f"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-p" type="submit">Create deal</button></div></form></div>');
+ $('dealForm').onsubmit=e=>{
+  e.preventDefault();const f=new FormData(e.target);
+  const co=(f.get('co')||'').trim(),amt=+f.get('amt');
+  let ok=true;
+  $('dfCo').classList.toggle('bad',!co);if(!co)ok=false;
+  $('dfAmt').classList.toggle('bad',!(amt>0));if(!(amt>0))ok=false;
+  if(!ok){Snd.bad();return}
+  const d={id:'d'+Date.now(),co,title:(f.get('title')||'New deal').trim(),amt,stage:f.get('stage'),owner:f.get('owner'),days:0,close:+f.get('close')||30,src:'Manual',lost:false};
+  deals.unshift(d);store.set('deals',deals);
+  closeOverlays();renderKanban();renderDealTable();renderCrmKpis();renderTicker();renderInsights();
+  logAct('deal',d.owner,'created <b>'+esc(d.co)+'</b> — '+money(d.amt)+' ('+d.stage+')');
+  toast('Created — <b>'+esc(d.co)+'</b>');Snd.ok();
+ };
+}
+function renderFunnel(){
+ $('funnelBox').innerHTML=FUNNEL.map(([n,v,c],i)=>{
+  const w=Math.max(18,v/FUNNEL[0][1]*100);
+  const conv=i?Math.round(v/FUNNEL[i-1][1]*100)+'% ↓':'';
+  return '<div class="fstage" style="--i:'+i+'"><div class="fbar" style="width:'+w+'%;background:linear-gradient(90deg,'+c+',color-mix(in srgb,'+c+' 55%,#000))" data-fun="'+i+'"><span>'+n+'</span><span class="fn">'+fmt(v)+'</span></div>'+(conv?'<span class="fc">'+conv+'</span>':'')+'</div>';
+ }).join('');
+}
+function renderArr(){
+ const max=Math.max(...ACCOUNTS.map(a=>a.arr));
+ $('arrBox').innerHTML=ACCOUNTS.slice().sort((a,b)=>b.arr-a.arr).slice(0,8).map(a=>'<div class="prow"><div class="l"><span style="display:flex;align-items:center;gap:7px">'+av(a.co)+esc(a.co)+'</span><span>'+money(a.arr)+'</span></div><div class="pbar"><i style="width:'+(a.arr/max*100)+'%;background:linear-gradient(90deg,var(--violet),var(--mag))"></i></div></div>').join('');
+}
+function renderCrmTasks(){
+ $('crmTaskCount').textContent=crmTasks.filter(t=>!t.done).length+' open';
+ $('crmTasks').innerHTML=crmTasks.map(t=>{
+  const d=t.done?{cls:'',txt:'done'}:t.due<0?{cls:'late',txt:(-t.due)+'d late'}:t.due===0?{cls:'soon',txt:'today'}:t.due===1?{cls:'soon',txt:'tomorrow'}:{cls:'',txt:'in '+t.due+'d'};
+  return '<div class="taskrow'+(t.done?' done':'')+'"><input type="checkbox" data-ct="'+t.id+'" '+(t.done?'checked':'')+'><div class="tb" data-ctopen="'+t.id+'"><b>'+esc(t.title)+'</b><span>'+esc(t.co)+'</span></div>'+av(t.who)+'<span class="due '+d.cls+'">'+d.txt+'</span></div>';
+ }).join('');
+}
+function renderActChips(){
+ const fs=['all','call','email','meeting','deal','note'];
+ $('actChips').innerHTML=fs.map(f=>'<button class="chip'+(AF.f===f?' on':'')+'" data-af="'+f+'">'+(f==='all'?'All':f[0].toUpperCase()+f.slice(1))+' <span class="n">'+(f==='all'?acts.length:acts.filter(a=>a.type===f).length)+'</span></button>').join('');
+}
+function renderActs(){
+ renderActChips();
+ const l=acts.filter(a=>AF.f==='all'||a.type===AF.f).slice(0,14);
+ $('actFeed').innerHTML=l.map(a=>'<div class="frow"><span class="fi '+a.type+'">'+(AFI[a.type]||'✎')+'</span><div class="fb"><b>'+esc(a.who)+'</b><p>'+a.text+'</p></div><time>'+relTime(a.t)+'</time></div>').join('')||'<div class="pal-empty">No activity of this type yet.</div>';
+}
+function logAct(type,who,text){acts.unshift({type,who,text,t:Date.now()});if(acts.length>80)acts.pop();renderActs()}
+function exportDealsCsv(){
+ const rows=[['id','company','title','amount','stage','owner','probability','close_date','lost']];
+ filteredDeals().forEach(d=>rows.push([d.id,d.co,d.title,d.amt,d.stage,d.owner,d.lost?0:stageP(d.stage),dISO(dOff(d.close)),d.lost?'yes':'no']));
+ const csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='cortex-deals.csv';a.click();
+ toast('Deals CSV exported');Snd.ok();
+}
+/* ============ ops feed ============ */
+const OFI={sale:'⚡',system:'⌁',deal:'◆',task:'✓',note:'✎',call:'✆',email:'✉',meeting:'◔'};
+let ops=[
+ {type:'sale',text:'Order #84213 — <b>$612</b> · Ohio',t:Date.now()-2*60000},
+ {type:'system',text:'Deploy <b>cortex-api</b> v5.0.12 completed',t:Date.now()-6*60000},
+ {type:'deal',text:'<b>Globex</b> Qualified → Negotiation · $72,000',t:Date.now()-9*60000},
+ {type:'task',text:'<b>Paula</b> logged 2.5h on Atlas Redesign',t:Date.now()-14*60000},
+ {type:'sale',text:'Order #84209 — <b>$188</b> · Berlin',t:Date.now()-19*60000},
+ {type:'system',text:'Cache warm — hit ratio 98.2%',t:Date.now()-25*60000},
+ {type:'note',text:'<b>Nova</b> touched Acme Corp — sent proposal',t:Date.now()-31*60000},
+ {type:'sale',text:'Order #84201 — <b>$1,240</b> · Tokyo',t:Date.now()-38*60000}
+];
+let feedPaused=false;
+function renderOps(){
+ $('opsFeed').innerHTML=ops.slice(0,9).map(o=>'<div class="frow"><span class="fi '+o.type+'">'+(OFI[o.type]||'⌁')+'</span><div class="fb"><p style="margin:0">'+o.text+'</p></div><time>'+relTime(o.t)+'</time></div>').join('');
+}
+function pushOps(type,text){ops.unshift({type,text,t:Date.now()});if(ops.length>50)ops.pop();if(!feedPaused)renderOps()}
+function pushNotif(t,b){notifs.unshift({id:Date.now()+Math.floor(rng()*999),t,b,time:'now',unread:true});if(notifs.length>30)notifs.pop();renderNotifs()}
+/* ============ ticker ============ */
+const TICKS=[
+ {s:'REVENUE',v:845125,f:money,g:'revenue',d:1.8},
+ {s:'ORDERS',v:15912,f:fmt,g:'items',d:9.5},
+ {s:'VISITORS',v:84965,f:fmt,g:'audience',d:5.4},
+ {s:'CONV',v:4.86,f:v=>v.toFixed(2)+'%',g:'overview',d:.4},
+ {s:'PIPELINE',v:0,f:money,g:'crm',d:2.2},
+ {s:'WON 12M',v:0,f:money,g:'crm',d:6.1},
+ {s:'ARR',v:0,f:money,g:'crm',d:3.3},
+ {s:'BURN',v:66,f:v=>Math.round(v)+' pts',g:'projects',d:-4.2},
+ {s:'HOURS',v:296,f:v=>Math.round(v)+'h',g:'projects',d:8.4},
+ {s:'NPS',v:62,f:v=>String(Math.round(v)),g:'overview',d:2},
+ {s:'UPTIME',v:99.98,f:v=>v.toFixed(2)+'%',g:'overview',d:0}
+];
+function renderTicker(){
+ TICKS[4].v=deals.filter(d=>!d.lost&&d.stage!=='Won').reduce((a,d)=>a+d.amt,0);
+ TICKS[5].v=deals.filter(d=>d.stage==='Won'&&!d.lost).reduce((a,d)=>a+d.amt,0);
+ TICKS[6].v=ACCOUNTS.reduce((a,x)=>a+x.arr,0);
+ const html=TICKS.map((t,i)=>'<span class="tick-item" data-ti="'+i+'" data-goto2="'+t.g+'"><b>'+t.s+'</b><span class="tv">'+t.f(t.v)+'</span><span class="td '+(t.d>=0?'up':'dn')+'">'+(t.d>=0?'▲':'▼')+Math.abs(t.d).toFixed(1)+'%</span></span>').join('');
+ $('tickTrack').innerHTML=html+html;
+}
+function tickDrift(){
+ TICKS.forEach((t,i)=>{
+  if(t.s==='UPTIME'||t.s==='PIPELINE'||t.s==='WON 12M'||t.s==='ARR')return;
+  t.v=Math.max(.01,t.v+t.v*(rng()-.48)*.004);t.d=clamp(t.d+(rng()-.5)*.3,-15,15);
+  document.querySelectorAll('.tick-item[data-ti="'+i+'"]').forEach(el=>{
+   el.querySelector('.tv').textContent=t.f(t.v);
+   const d=el.querySelector('.td');d.textContent=(t.d>=0?'▲':'▼')+Math.abs(t.d).toFixed(1)+'%';d.className='td '+(t.d>=0?'up':'dn');
+  });
+ });
+}
+/* ============ realtime pulse ============ */
+function renderSys(){
+ $('sysLine').innerHTML='<span><i></i>API '+(99.95+rng()*.04).toFixed(2)+'%</span><span><i></i>DB '+Math.round(36+rng()*14)+'ms</span><span><i></i>CDN '+Math.round(12+rng()*9)+'ms</span><span><i></i>QUEUE '+Math.round(rng()*42)+' jobs</span><span><i></i>WS '+Math.round(900+rng()*400)+' conns</span>';
+}
+function liveTickExtra(){
+ const p=D.pulse[0].vals,last=p[p.length-1];
+ let nv=last+(rng()-.5)*130*(S.vol/40);
+ if(rng()<.07)nv+=(rng()*360-120);
+ nv=clamp(nv,420,2600);
+ p.shift();p.push(nv);
+ D.pulseLabels.shift();D.pulseLabels.push(new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',hour12:false}));
+ if(visible($('ch-pulse')))renderChart('pulse');
+ tween($('pulseNow'),Math.round(nv),fmt,650);
+ $('pulsePeak').textContent='peak '+fmt(Math.round(Math.max(...p)))+' · 40-min window';
+ renderSys();tickDrift();
+ tween($('kRevenue'),parseFloat($('kRevenue').dataset.v||'845125')+rng()*950,money,800);
+ tween($('kConv'),clamp(parseFloat($('kConv').dataset.v||'4.86')+(rng()-.47)*.07,3.2,6.6),v=>v.toFixed(2)+'%',800);
+ if(rng()<.3){
+  const a=D.burndown[1].vals;
+  for(let i=a.length-1;i>=0;i--){if(a[i]!=null){a[i]=Math.max(16,a[i]-(rng()<.5?1:2));break}}
+  if(visible($('ch-burndown')))renderChart('burndown');
+  const vals=a.filter(v=>v!=null),li=vals.length-1,rem=vals[li],ideal=120*(1-li/13);
+  $('bdBehind').textContent=rem>ideal?'behind ideal':'ahead of ideal';
+  $('bdBehind').className='badge '+(rem>ideal?'b-Rejected':'b-Success');
+ }
+ if(rng()<.35){PM.hours.v=+(PM.hours.v+rng()*1.2).toFixed(1);if(visible($('kpiHours')))renderKpiTargets()}
+ if(rng()<.8){
+  const r=rng();
+  if(r<.3){pushOps('sale','Order #'+(84000+Math.floor(rng()*999))+' — <b>'+money(Math.round(40+rng()*900))+'</b> · '+['Ohio','Texas','UK','Berlin','Tokyo','California'][Math.floor(rng()*6)])}
+  else if(r<.5){pushOps('system',['Deploy <b>cortex-api</b> v5.0.'+Math.floor(rng()*40)+' completed','Cache warm — hit ratio '+(96+rng()*3).toFixed(1)+'%','Autoscaler added 2 nodes · eu-west','Nightly backup verified · 42 GB'][Math.floor(rng()*4)])}
+  else if(r<.7){const m=PM.team[Math.floor(rng()*PM.team.length)];pushOps('task','<b>'+m.n.split(' ')[0]+'</b> logged '+(0.5+rng()*2.5).toFixed(1)+'h on '+['Atlas Redesign','Core API','Billing v2'][Math.floor(rng()*3)])}
+  else{const d=deals[Math.floor(rng()*deals.length)];pushOps('note','<b>'+d.owner.split(' ')[0]+'</b> touched '+esc(d.co)+' — '+['left voicemail','sent proposal','booked demo','updated next steps'][Math.floor(rng()*4)])}
+ }
+ if(rng()<.35){
+  const d=deals[Math.floor(rng()*deals.length)];
+  const ty=['call','email','meeting','note'][Math.floor(rng()*4)];
+  const txt={
+   call:'called <b>'+esc(d.co)+'</b> — '+['discussed pricing','left voicemail','confirmed budget'][Math.floor(rng()*3)],
+   email:'emailed <b>'+esc(d.co)+'</b> — '+['sent proposal v2','shared case study','follow-up on demo'][Math.floor(rng()*3)],
+   meeting:'meeting with <b>'+esc(d.co)+'</b> — '+['technical deep-dive','security review','contract walkthrough'][Math.floor(rng()*3)],
+   note:'note on <b>'+esc(d.co)+'</b> — '+['champion identified','procurement engaged','timeline moved up'][Math.floor(rng()*3)]
+  }[ty];
+  logAct(ty,d.owner,txt);
+ }
+ if(rng()<.07)pushNotif('Live signal',['Conversion uptick detected in EU region','New enterprise lead assigned to you','Sprint velocity above 4-week average','Pipeline coverage improved to '+Math.round(rng()*30+60)+'%'][Math.floor(rng()*4)]);
+ const sl=$('syncLine');if(sl)sl.textContent='last sync '+new Date().toLocaleTimeString('en-US',{hour12:false});
+}
+/* ============ command palette ============ */
+const SECS=['overview','projects','crm','trends','audience','revenue','items','regions'];
+const SECN={overview:'Mission Control',projects:'Projects',crm:'CRM',trends:'Trending',audience:'Audience',revenue:'Revenue',items:'Items Workspace',regions:'Regions'};
+const SECICO={overview:'grid',projects:'kanban',crm:'brief',trends:'trend',audience:'users',revenue:'dollar',items:'box',regions:'globe'};
+const PRESETC={pulse:['#22d3ee','#ff2e63'],emerald:['#2dd4bf','#4ade80'],violet:['#a78bfa','#f472b6'],rose:['#ff2e63','#ff7847'],amber:['#ffb020','#ff7847'],slate:['#93a2c4','#38bdf8']};
+function goto(id){const el=document.getElementById(id);if(el)el.scrollIntoView({behavior:'smooth',block:'start'})}
+let palRows=[],palSel=0;
+function palIndex(){
+ const rows=[];
+ SECS.forEach((s,i)=>rows.push({g:'Navigate',icon:ico(SECICO[s]),t:SECN[s],s:'Jump to section',k:String(i+1),run:()=>goto(s)}));
+ rows.push(
+  {g:'Actions',icon:ico('bolt'),t:S.live?'Pause live feed':'Resume live feed',s:'Toggle realtime simulation',k:'L',run:()=>$('cLive').click()},
+  {g:'Actions',icon:ico('shuffle'),t:'Shuffle data',s:'Regenerate all datasets',run:()=>$('cRandom').click()},
+  {g:'Actions',icon:ico('report'),t:'Open full report',s:'KPIs · channel mix · pipeline',run:openReport},
+  {g:'Actions',icon:ico('down'),t:'Export items CSV',s:'Download catalogue',run:exportCsv},
+  {g:'Actions',icon:ico('down'),t:'Export deals CSV',s:'Download opportunities',run:exportDealsCsv},
+  {g:'Actions',icon:ico('plus'),t:'New item',s:'Add to catalogue',run:()=>$('addItem').click()},
+  {g:'Actions',icon:ico('plus'),t:'New deal',s:'Add opportunity to pipeline',run:openDealForm},
+  {g:'Actions',icon:ico('sun'),t:'Toggle theme',s:'Dark / light',k:'T',run:()=>$('themeBtn').click()},
+  {g:'Actions',icon:ico('deck'),t:'Toggle control deck',s:'Show / hide deck',k:'D',run:()=>document.body.classList.toggle('deck-open')},
+  {g:'Actions',icon:ico('bell'),t:'Mark notifications read',s:'Clear unread badge',run:()=>{notifs.forEach(n=>n.unread=false);renderNotifs();toast('Notifications cleared')}},
+  {g:'Actions',icon:ico('key'),t:'Keyboard shortcuts',s:'View all bindings',k:'?',run:openShortcuts},
+  {g:'Actions',icon:ico('reset'),t:'Reset deck',s:'Restore defaults',run:()=>$('cReset').click()}
+ );
+ Object.keys(PRESETC).forEach(p=>rows.push({g:'Themes',icon:'<span style="width:14px;height:14px;border-radius:50%;background:linear-gradient(135deg,'+PRESETC[p][0]+','+PRESETC[p][1]+');display:block"></span>',t:'Preset · '+p,s:'Accent theme',run:()=>{const b=document.querySelector('.preset[data-preset="'+p+'"]');if(b)b.click()}}));
+ items.forEach(i=>rows.push({g:'Items',icon:'<span>'+i.icon+'</span>',t:i.name,s:i.cat+' · '+money(i.price)+' · '+i.status,run:()=>{goto('trends');setTimeout(()=>openItemDrawer(i.id),420)}}));
+ deals.filter(d=>!d.lost).forEach(d=>rows.push({g:'Deals',icon:ico('brief'),t:d.co,s:d.title+' · '+money(d.amt)+' · '+d.stage,run:()=>{goto('crm');setTimeout(()=>openDealDrawer(d.id),420)}}));
+ tasks.forEach(t=>rows.push({g:'Tasks',icon:ico('check'),t:t.title,s:t.proj+' · '+t.who+' · '+TST[t.st][0],run:()=>{goto('projects');setTimeout(()=>openTaskDrawer(t.id),420)}}));
+ return rows;
+}
+function palScore(q,t){
+ t=t.toLowerCase();q=q.toLowerCase();
+ if(!q)return 1;
+ if(t.includes(q))return 100-t.indexOf(q);
+ let ti=0,sc=0;
+ for(const c of q){const f=t.indexOf(c,ti);if(f<0)return 0;sc+=f-ti;ti=f+1}
+ return Math.max(1,40-sc);
+}
+function palFilter(q){
+ const scored=palIndex().map(r=>({r,sc:palScore(q,r.t+' '+r.s)})).filter(x=>x.sc>0);
+ scored.sort((a,b)=>b.sc-a.sc);
+ palRows=scored.slice(0,14).map(x=>x.r);palSel=0;
+ let html='',lastG='';
+ palRows.forEach((r,i)=>{
+  if(r.g!==lastG){html+='<div class="pal-group">'+r.g+'</div>';lastG=r.g}
+  html+='<button class="pal-row'+(i===palSel?' act':'')+'" data-pi="'+i+'"><span class="pi">'+r.icon+'</span><span class="pt"><b>'+esc(r.t)+'</b><span>'+esc(r.s)+'</span></span>'+(r.k?'<kbd>'+r.k+'</kbd>':'')+'</button>';
+ });
+ $('palList').innerHTML=html||'<div class="pal-empty">No results for “'+esc(q)+'”</div>';
+ $('palCount').textContent=palRows.length+' results';
+}
+function palMove(d){
+ if(!palRows.length)return;
+ palSel=(palSel+d+palRows.length)%palRows.length;
+ document.querySelectorAll('.pal-row').forEach((r,i)=>r.classList.toggle('act',i===palSel));
+ const act=document.querySelector('.pal-row.act');if(act)act.scrollIntoView({block:'nearest'});
+}
+function palRun(i){const r=palRows[i];if(!r)return;closePal();Snd.tick();setTimeout(()=>r.run(),60)}
+function openPal(){
+ closeOverlays();
+ $('palScrim').classList.add('on');$('palette').classList.add('on');
+ $('palQ').value='';palFilter('');
+ setTimeout(()=>$('palQ').focus(),40);
+}
+function closePal(){$('palScrim').classList.remove('on');$('palette').classList.remove('on');if(document.activeElement===$('palQ'))$('palQ').blur()}
+function openShortcuts(){
+ const rows=[['⌘ / Ctrl + K','Command palette'],['1 – 8','Jump to section'],['/','Search catalogue'],['L','Toggle live feed'],['T','Toggle theme'],['D','Toggle control deck'],['?','This panel'],['Esc','Close overlays'],['Drag ⠿ grip','Reorder items'],['Drag kanban card','Move deal stage']];
+ openModal('<div class="m-h"><b>Keyboard shortcuts</b><button class="tbtn" data-close>✕</button></div><div class="m-b"><div class="kbd-grid">'+rows.map(r=>'<div class="kbd-row"><span>'+r[1]+'</span><span><kbd>'+r[0]+'</kbd></span></div>').join('')+'</div><div class="m-f"><button class="btn btn-p" data-close>Got it</button></div></div>');
+}
+/* ============ bindings ============ */
+function bindUltrons(){
+ $('palBtn').onclick=openPal;
+ $('palScrim').onclick=closePal;
+ $('palQ').addEventListener('input',e=>palFilter(e.target.value));
+ $('palQ').addEventListener('keydown',e=>{
+  if(e.key==='ArrowDown'){e.preventDefault();palMove(1)}
+  else if(e.key==='ArrowUp'){e.preventDefault();palMove(-1)}
+  else if(e.key==='Enter'){e.preventDefault();palRun(palSel)}
+  else if(e.key==='Escape'){e.preventDefault();closePal()}
+ });
+ $('palList').addEventListener('click',e=>{const r=e.target.closest('.pal-row');if(r)palRun(+r.dataset.pi)});
+ $('palList').addEventListener('mouseover',e=>{const r=e.target.closest('.pal-row');if(r){palSel=+r.dataset.pi;document.querySelectorAll('.pal-row').forEach((x,i)=>x.classList.toggle('act',i===palSel))}});
+ $('feedPause').onclick=e=>{feedPaused=!feedPaused;e.currentTarget.classList.toggle('on',feedPaused);e.currentTarget.textContent=feedPaused?'▶ Resume':'⏸ Pause';if(!feedPaused)renderOps();Snd.tick()};
+ $('ticker').addEventListener('click',e=>{const t=e.target.closest('[data-goto2]');if(t)goto(t.dataset.goto2)});
+ $('taskChips').addEventListener('click',e=>{const c=e.target.closest('[data-tf]');if(c){TF.f=c.dataset.tf;renderTaskTable();Snd.tick()}});
+ $('taskBody').addEventListener('click',e=>{
+  const open=e.target.closest('[data-topen]');if(open){openTaskDrawer(open.dataset.topen);return}
+  const tr=e.target.closest('tr[data-task]');if(tr)openTaskDrawer(tr.dataset.task);
+ });
+ $('taskCsv').onclick=exportTasksCsv;
+ $('dealChips').addEventListener('click',e=>{const c=e.target.closest('[data-dst]');if(c){DS.stage=c.dataset.dst;renderDealTable();Snd.tick()}});
+ $('dealQ').addEventListener('input',e=>{DS.q=e.target.value;renderDealTable()});
+ document.querySelectorAll('#dealTable th[data-dsort]').forEach(th=>th.onclick=()=>{
+  const k=th.dataset.dsort;
+  if(DS.sort===k)DS.dir*=-1;else{DS.sort=k;DS.dir=1}
+  renderDealTable();Snd.tick();
+ });
+ $('dealBody').addEventListener('click',e=>{
+  const open=e.target.closest('[data-dopen]');if(open){openDealDrawer(open.dataset.dopen);return}
+  const tr=e.target.closest('tr[data-drow]');if(tr)openDealDrawer(tr.dataset.drow);
+ });
+ $('dealCsv').onclick=exportDealsCsv;
+ $('addDeal').onclick=openDealForm;
+ $('actChips').addEventListener('click',e=>{const c=e.target.closest('[data-af]');if(c){AF.f=c.dataset.af;renderActs();Snd.tick()}});
+ $('crmTasks').addEventListener('change',e=>{
+  const cb=e.target.closest('[data-ct]');if(!cb)return;
+  const t=crmTasks.find(x=>x.id===cb.dataset.ct);t.done=cb.checked;store.set('crmtasks',crmTasks);
+  renderCrmTasks();if(t.done){Snd.ok();toast('Done — <b>'+esc(t.title)+'</b>')}else Snd.tick();
+ });
+ $('crmTasks').addEventListener('click',e=>{
+  const tb=e.target.closest('[data-ctopen]');if(!tb)return;
+  const t=crmTasks.find(x=>x.id===tb.dataset.ctopen);
+  const d=deals.find(x=>x.co===t.co);
+  if(d)openDealDrawer(d.id);else toast(t.title);
+ });
+ document.addEventListener('keydown',e=>{
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('palette').classList.contains('on')?closePal():openPal();return}
+  if(e.key==='Escape'&&$('palette').classList.contains('on')){closePal();return}
+  const tag=(document.activeElement&&document.activeElement.tagName)||'';
+  if(/INPUT|TEXTAREA|SELECT/.test(tag))return;
+  if(e.key==='?'){openShortcuts();return}
+  if(e.key>='1'&&e.key<='8'){goto(SECS[+e.key-1]);return}
+  const k=e.key.toLowerCase();
+  if(k==='l')$('cLive').click();
+  else if(k==='t')$('themeBtn').click();
+  else if(k==='d')document.body.classList.toggle('deck-open');
+ });
+ document.addEventListener('pointermove',e=>{
+  const gb=e.target.closest('[data-gbar]');
+  if(gb){const g=GANTT[+gb.dataset.gbar];showTip('<div class="tt">'+esc(g.n)+'</div><div class="tr">'+g.team+'<b>'+g.p+'%</b></div><div class="tr">'+dFmt(dOff(g.s))+' → '+dFmt(dOff(g.e))+'</div>',e.clientX,e.clientY);return}
+  const bd=e.target.closest('[data-bud]');
+  if(bd){const l=PM.budget.lines[+bd.dataset.bud];showTip('<div class="tt">'+l[0]+'</div><div class="tr"><i style="background:'+l[2]+'"></i>spent<b>'+money(l[1])+'</b></div>',e.clientX,e.clientY);return}
+  const fn=e.target.closest('[data-fun]');
+  if(fn){const i=+fn.dataset.fun,f=FUNNEL[i];showTip('<div class="tt">'+f[0]+'</div><div class="tr">accounts<b>'+fmt(f[1])+'</b></div>'+(i?'<div class="tr">conversion<b>'+Math.round(f[1]/FUNNEL[i-1][1]*100)+'%</b></div>':''),e.clientX,e.clientY);return}
+ });
+}
+/* ============ init ============ */
+function initUltrons(){
+ renderTicker();
+ tween($('pulseNow'),Math.round(D.pulse[0].vals[D.pulse[0].vals.length-1]),fmt,900);
+ $('pulsePeak').textContent='peak '+fmt(Math.round(Math.max(...D.pulse[0].vals)))+' · 40-min window';
+ renderSys();renderOps();
+ renderStepper();renderKpiTargets();renderBudget();renderTeam();renderGantt();renderTaskTable();renderMilestones();
+ renderCrmKpis();renderKanban();renderDealTable();renderFunnel();renderArr();renderCrmTasks();renderActs();
+ bindUltrons();
+}
+
+/* ============ boot ============ */
+$('dateLine').textContent=new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}).toUpperCase();
+document.documentElement.style.setProperty('--glow',S.glow+'px');
+renderTable();
+renderAllCharts();
+renderStatics();
+
+/* ============ signal desk telemetry bridge ============ */
+let BRIDGED=false;
+function renderRealSys(p){
+  const pct=v=>v==null?'—':v+'%';
+  const ms=v=>v==null?'':' · '+v+'ms';
+  const models=p.runningModels?` · ${p.runningModels} model${p.runningModels===1?'':'s'}`:'';
+  const sandbox=p.sandboxConfigured?(p.sandboxCount==null?' · unreachable':' · '+p.sandboxCount+' running'):' · not configured';
+  $('sysLine').innerHTML=
+    `<span><i></i>HOST CPU ${pct(p.cpuUsage)}</span>`+
+    `<span><i></i>MEM ${pct(p.memUsage)}</span>`+
+    `<span><i></i>OLLAMA ${p.ollama||'offline'}${models}${ms(p.llmLatency)}</span>`+
+    `<span><i></i>SANDBOX${sandbox}</span>`+
+    `<span><i></i>GATEWAY ${p.gatewayRssMb==null?'—':p.gatewayRssMb+'MB'}</span>`;
+}
+window.addEventListener('message',event=>{
+  const message=event.data||{};
+  if(message.type==='CONNECTED'){
+    if(!BRIDGED){
+      BRIDGED=true;
+      S.live=false;
+      startLive();
+      toast('Telemetry linked to Signal Desk');
+    }
+    return;
+  }
+  if(message.type!=='SYSTEM_PERFORMANCE'||!BRIDGED)return;
+  renderRealSys(message.payload||{});
+});
+
+startLive();
+initUltrons();
+})();
+</script>
+</body>
+</html>

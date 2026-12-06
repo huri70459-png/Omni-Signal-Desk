@@ -1,5 +1,6 @@
 import { Pin } from "lucide-react";
-import { clockLabel, countLabel, type TimelineGroup } from "../../lib/memory";
+import { clockLabel } from "../../lib/time";
+import { countLabel, type TimelineGroup } from "../../lib/memory";
 import { KindDot } from "./atoms";
 
 type Props = {
@@ -10,7 +11,7 @@ type Props = {
 
 export function Timeline({ groups, selectedId, onSelect }: Props) {
   return (
-    <div className="mem-scroll h-full min-h-0 overflow-y-auto">
+    <div tabIndex={0} aria-label="Memory timeline" className="mem-scroll h-full min-h-0 overflow-y-auto">
       <div className="mx-auto w-full max-w-[860px] px-4 py-4 sm:px-6">
         {groups.map((group) => (
           <section key={group.key} aria-label={group.label}>

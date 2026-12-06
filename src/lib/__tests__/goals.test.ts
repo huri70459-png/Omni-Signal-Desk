@@ -78,4 +78,67 @@ describe("drift", () => {
     expect(report.score).toBe(100);
     expect(report.band).toBe("on-goal");
   });
+
+  it("weighs review debt by the real due count, not a divide", () => {
+    const notes = [
+      note({ id: "a", title: "Signal Desk graph", path: "projects/a.md", links: ["b"] }),
+      note({ id: "b", title: "Signal Desk recall", path: "projects/b.md", links: ["a"] }),
+    ];
+    const goals = parseGoals(markdown);
+    const reviewDebt = (dueCount: number) => {
+      const report = computeDrift(notes, goals, { dueCount, reviewActive: dueCount, now: Date.UTC(2026, 11, 6) });
+      return report.contributors.find((item) => item.id === "review-debt")?.weight ?? 0;
+    };
+    expect(reviewDebt(1)).toBe(1.5);
+    expect(reviewDebt(2)).toBe(3);
+    expect(reviewDebt(24)).toBe(24);
+    expect(reviewDebt(60)).toBe(24);
+    const report = computeDrift(notes, goals, { dueCount: 24, reviewActive: 24, now: Date.UTC(2026, 11, 6) });
+    expect(report.dueCount).toBe(24);
+    expect(report.score).toBeGreaterThanOrEqual(0);
+    expect(report.score).toBeLessThanOrEqual(100);
+  });
+
+  it("reports no-data instead of 100 when the review schedule is empty", () => {
+    const notes = [note({ id: "a", title: "Signal Desk graph", path: "projects/a.md" })];
+    const report = computeDrift(notes, parseGoals(markdown), {
+      dueCount: 0,
+      reviewActive: 0,
+      now: Date.UTC(2026, 11, 6),
+    });
+    expect(report.state).toBe("no-data");
+    expect(report.score).toBe(0);
+    expect(report.contributors).toEqual([]);
+  });
+
+  it("keeps the score inside 0..100 across random vaults", () => {
+    const goals = parseGoals(markdown);
+    let seed = 42;
+    const random = () => {
+      seed = (seed * 1103515245 + 12345) % 2 ** 31;
+      return seed / 2 ** 31;
+    };
+    const types = ["concept", "client", "decision", "product"] as const;
+    for (let round = 0; round < 50; round += 1) {
+      const count = 1 + Math.floor(random() * 30);
+      const notes = Array.from({ length: count }, (_, index) =>
+        note({
+          id: `n${round}-${index}`,
+          title: `${index % 2 === 0 ? "Signal Desk" : "Apex"} note ${index}`,
+          type: types[Math.floor(random() * types.length)],
+          path: `${random() > 0.5 ? "projects" : "archive"}/n${index}.md`,
+          links: random() > 0.5 ? [`n${round}-${Math.floor(random() * count)}`] : [],
+          inbox: random() > 0.85,
+        }),
+      );
+      const report = computeDrift(notes, goals, {
+        dueCount: Math.floor(random() * 60),
+        reviewActive: 30,
+        now: Date.UTC(2026, 11, 6),
+      });
+      expect(report.score).toBeGreaterThanOrEqual(0);
+      expect(report.score).toBeLessThanOrEqual(100);
+      expect(["on-goal", "drifting", "off-goal"]).toContain(report.band);
+    }
+  });
 });

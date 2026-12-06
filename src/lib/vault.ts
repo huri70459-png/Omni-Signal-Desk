@@ -1,5 +1,7 @@
 import type { Note } from "./types";
-import { basename, importMarkdownFiles, isMarkdown, serialiseNote, type ImportResult, type RawFile } from "./markdown";
+import { migrateNotes } from "./migrate";
+import { basename, importMarkdownFiles, isMarkdown, type ImportResult, type RawFile } from "./markdown";
+import { STORE_KEYS, writeJson, type StoreResult } from "./store";
 
 export type VaultMode = "seed" | "folder" | "download";
 
@@ -16,11 +18,20 @@ export type WriteOutcome =
   | { path: string; status: "written"; mtime: number }
   | { path: string; status: "conflict"; diskText: string; diskMtime: number }
   | { path: string; status: "failed"; message: string }
+  | { path: string; status: "restored"; message: string }
   | { path: string; status: "downloaded" };
+
+export type VaultFile = { text: string; mtime: number };
+
+export type VaultAdapter = {
+  read: (path: string) => Promise<VaultFile | null>;
+  write: (path: string, text: string) => Promise<{ mtime: number }>;
+  remove?: (path: string) => Promise<void>;
+};
 
 export type ConnectedFolder = { name: string; fileCount: number };
 
-const VAULT_KEY = "signal-desk.vault.v1";
+const VAULT_KEY = STORE_KEYS.vault;
 
 /* ---------- persistence of an imported vault ---------- */
 
@@ -33,7 +44,7 @@ export function readStoredVault(): StoredVault | null {
     return {
       mode: parsed.mode === "download" ? "download" : "folder",
       name: typeof parsed.name === "string" ? parsed.name : "Vault",
-      notes: parsed.notes,
+      notes: migrateNotes(parsed.notes),
       baseline: parsed.baseline ?? {},
       mtimes: parsed.mtimes ?? {},
       importedAt: typeof parsed.importedAt === "number" ? parsed.importedAt : Date.now(),
@@ -43,12 +54,8 @@ export function readStoredVault(): StoredVault | null {
   }
 }
 
-export function writeStoredVault(vault: StoredVault) {
-  try {
-    window.localStorage.setItem(VAULT_KEY, JSON.stringify(vault));
-  } catch {
-    /* storage full or blocked: the imported vault lives in memory for this session */
-  }
+export function writeStoredVault(vault: StoredVault): StoreResult {
+  return writeJson(VAULT_KEY, vault);
 }
 
 export function clearStoredVault() {
@@ -77,6 +84,8 @@ type FsDirectoryHandle = {
   name: string;
   values: () => AsyncIterable<FsFileHandle | FsDirectoryHandle>;
   getFileHandle: (name: string, options?: { create?: boolean }) => Promise<FsFileHandle>;
+  getDirectoryHandle?: (name: string, options?: { create?: boolean }) => Promise<FsDirectoryHandle>;
+  removeEntry?: (name: string, options?: { recursive?: boolean }) => Promise<void>;
   queryPermission?: (options: { mode: "readwrite" }) => Promise<PermissionStateName>;
   requestPermission?: (options: { mode: "readwrite" }) => Promise<PermissionStateName>;
 };
@@ -161,10 +170,8 @@ export function buildVault(
   const result = importMarkdownFiles(files, now);
   const baseline: Record<string, string> = {};
   const mtimes: Record<string, number> = {};
-  const byPath = new Map(result.notes.map((note) => [note.path, note]));
   for (const file of files) {
-    const note = byPath.get(file.path);
-    baseline[file.path] = note ? serialiseNote(note, result.notes) : file.text;
+    baseline[file.path] = file.text;
     mtimes[file.path] = file.lastModified;
   }
   return {
@@ -173,41 +180,162 @@ export function buildVault(
   };
 }
 
+/* ---------- adapters ---------- */
+
+export function folderAdapter(root: FsDirectoryHandle, handles: Map<string, FsFileHandle>): VaultAdapter {
+  const resolve = async (path: string, create: boolean): Promise<FsFileHandle | null> => {
+    const known = handles.get(path);
+    if (known) return known;
+    const parts = path.split("/");
+    const file = parts.pop();
+    if (!file) return null;
+    let directory = root;
+    for (const part of parts) {
+      if (!directory.getDirectoryHandle) return null;
+      try {
+        directory = await directory.getDirectoryHandle(part, { create });
+      } catch {
+        if (!create) return null;
+        throw new Error(`Could not create the folder ${part}.`);
+      }
+    }
+    try {
+      const handle = await directory.getFileHandle(file, { create });
+      handles.set(path, handle);
+      return handle;
+    } catch {
+      return null;
+    }
+  };
+  return {
+    read: async (path) => {
+      const handle = await resolve(path, false);
+      if (!handle) return null;
+      const file = await handle.getFile();
+      return { text: await file.text(), mtime: file.lastModified };
+    },
+    write: async (path, text) => {
+      const handle = await resolve(path, true);
+      if (!handle) throw new Error(`Could not open ${path}.`);
+      await writeThrough(handle, text);
+      const file = await handle.getFile();
+      return { mtime: file.lastModified };
+    },
+    remove: async (path) => {
+      const parts = path.split("/");
+      const file = parts.pop();
+      if (!file || !root.removeEntry) return;
+      let directory = root;
+      for (const part of parts) {
+        if (!directory.getDirectoryHandle) return;
+        directory = await directory.getDirectoryHandle(part, { create: false });
+      }
+      await directory.removeEntry?.(file);
+      handles.delete(path);
+    },
+  };
+}
+
+export type MemoryVaultAdapter = VaultAdapter & {
+  snapshot: () => Record<string, string>;
+  corrupt: boolean;
+};
+
+export function memoryAdapter(initial: Record<string, string> | Map<string, string>): MemoryVaultAdapter {
+  const files = new Map<string, { text: string; mtime: number }>();
+  const source = initial instanceof Map ? initial.entries() : Object.entries(initial);
+  let clock = 0;
+  for (const [path, text] of source) files.set(path, { text, mtime: (clock += 1) });
+  const adapter: MemoryVaultAdapter = {
+    corrupt: false,
+    read: async (path) => {
+      const entry = files.get(path);
+      return entry ? { text: entry.text, mtime: entry.mtime } : null;
+    },
+    write: async (path, text) => {
+      clock += 1;
+      const flip = adapter.corrupt && !path.startsWith(".signal/");
+      if (flip) adapter.corrupt = false;
+      files.set(path, { text: flip ? text.split("").reverse().join("") : text, mtime: clock });
+      return { mtime: clock };
+    },
+    remove: async (path) => {
+      files.delete(path);
+    },
+    snapshot: () => Object.fromEntries(Array.from(files, ([path, entry]) => [path, entry.text])),
+  };
+  return adapter;
+}
+
+export function sessionAdapter(): VaultAdapter | null {
+  return session ? folderAdapter(session.root, session.handles) : null;
+}
+
+export function hashText(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16);
+}
+
+let backupClock = 0;
+
 /* ---------- write-back ---------- */
 
 export async function writeNote(
   path: string,
   text: string,
   expectedMtime: number,
-  options: { force?: boolean } = {},
+  options: { force?: boolean; adapter?: VaultAdapter } = {},
 ): Promise<WriteOutcome> {
-  if (!session) {
+  const adapter = options.adapter ?? sessionAdapter();
+  if (!adapter) {
     downloadNote(path, text);
     return { path, status: "downloaded" };
   }
-  const handle = session.handles.get(path);
-  if (!handle) {
-    try {
-      const created = await session.root.getFileHandle(path.split("/").pop() ?? path, { create: true });
-      await writeThrough(created, text);
-      const file = await created.getFile();
-      session.handles.set(path, created);
-      return { path, status: "written", mtime: file.lastModified };
-    } catch (error) {
-      return { path, status: "failed", message: (error as Error).message };
-    }
-  }
   try {
-    const current = await handle.getFile();
-    if (!options.force && current.lastModified !== expectedMtime) {
-      return { path, status: "conflict", diskText: await current.text(), diskMtime: current.lastModified };
+    const current = await adapter.read(path);
+    if (!options.force) {
+      if (current && current.mtime !== expectedMtime) {
+        return { path, status: "conflict", diskText: current.text, diskMtime: current.mtime };
+      }
+      if (!current && expectedMtime !== 0) {
+        return { path, status: "conflict", diskText: "", diskMtime: 0 };
+      }
     }
-    await writeThrough(handle, text);
-    const next = await handle.getFile();
-    return { path, status: "written", mtime: next.lastModified };
+    if (current) {
+      backupClock += 1;
+      const stamp = `${new Date().toISOString().replace(/[:.]/g, "-")}-${backupClock}`;
+      try {
+        await adapter.write(`.signal/backups/${stamp}/${path}`, current.text);
+      } catch {
+        /* a backup failure must not block the edit, the read-back still guards it */
+      }
+    }
+    await adapter.write(path, text);
+    const after = await adapter.read(path);
+    if (!after || after.text !== text) {
+      if (current) {
+        await adapter.write(path, current.text);
+        return { path, status: "restored", message: "The write did not verify, so the previous file was restored." };
+      }
+      await adapter.remove?.(path);
+      return { path, status: "failed", message: "The write did not verify and no previous file existed." };
+    }
+    return { path, status: "written", mtime: after.mtime };
   } catch (error) {
     return { path, status: "failed", message: (error as Error).message };
   }
+}
+
+export function pendingWrites(vault: StoredVault | null, notes: Note[]): { note: Note; text: string }[] {
+  if (!vault) return [];
+  return notes
+    .filter((note) => typeof vault.baseline[note.path] === "string")
+    .filter((note) => typeof note.raw === "string" && note.raw !== vault.baseline[note.path])
+    .map((note) => ({ note, text: note.raw as string }));
 }
 
 async function writeThrough(handle: FsFileHandle, text: string) {
