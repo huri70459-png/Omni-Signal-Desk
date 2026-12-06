@@ -592,6 +592,7 @@ export default function App() {
           onSearch={() => setPaletteOpen(true)}
           onCapture={() => setCaptureOpen(true)}
           onOpenDesk={openDesk}
+          onDeck={() => setDeckOpen(true)}
         />
       ) : null}
 
@@ -872,7 +873,7 @@ export default function App() {
 
       <CaptureDialog open={captureOpen} onClose={() => setCaptureOpen(false)} onSave={captureNote} />
 
-      <CommandDeck open={deckOpen} onOpen={() => setDeckOpen(true)} onClose={() => setDeckOpen(false)} />
+      <CommandDeck open={deckOpen} onClose={() => setDeckOpen(false)} />
 
       <Toasts toasts={toasts} onDismiss={dismissToast} />
     </div>

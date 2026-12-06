@@ -4,16 +4,7 @@ import { ExternalLink, MonitorPlay, X } from "lucide-react";
 
 const DECK_SRC = "/CORTEX-ULTRON.html";
 
-export function CommandDeck({
-  open,
-  onOpen,
-  onClose,
-}: {
-  open: boolean;
-  onOpen: () => void;
-  onClose: () => void;
-}) {
-  const toggleRef = useRef<HTMLButtonElement>(null);
+export function CommandDeck({ open, onClose }: { open: boolean; onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [loaded, setLoaded] = useState(false);
@@ -63,25 +54,12 @@ export function CommandDeck({
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = previous;
       delete document.documentElement.dataset.deck;
-      toggleRef.current?.focus();
+      document.querySelector<HTMLElement>("[data-deck-trigger]")?.focus();
     };
   }, [open, onClose]);
 
   return (
     <>
-      <button
-        ref={toggleRef}
-        type="button"
-        aria-expanded={open}
-        aria-controls="command-deck"
-        aria-label="Open CORTEX mission control"
-        onClick={open ? onClose : onOpen}
-        className="fixed bottom-3 left-3 z-40 hidden items-center gap-2 rounded-lg border border-accent/35 bg-[#0b1a17] px-3 py-2 text-[11.5px] font-medium text-accent shadow-[0_10px_30px_-12px_rgba(0,0,0,0.8)] transition hover:border-accent/60 hover:bg-[#10241f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:bottom-5 lg:left-[268px] lg:flex"
-      >
-        <MonitorPlay className="h-3.5 w-3.5" aria-hidden="true" />
-        Mission control
-      </button>
-
       {open
         ? createPortal(
             <div className="fixed inset-0 z-50 flex justify-end">

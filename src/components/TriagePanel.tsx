@@ -164,12 +164,12 @@ export function TriagePanel({
           </div>
 
           <div className="border-t border-line px-4 py-3.5">
-            <div className="flex items-center justify-between">
-              <h4 className="eyebrow flex items-center gap-1.5">
-                <Sparkles className="h-3 w-3 text-accent" aria-hidden="true" />
-                Suggested links
+            <div className="flex items-center justify-between gap-3">
+              <h4 className="eyebrow flex min-w-0 items-center gap-1.5 overflow-hidden">
+                <Sparkles className="h-3 w-3 shrink-0 text-accent" aria-hidden="true" />
+                <span className="truncate">Suggested links</span>
               </h4>
-              <span className="mono text-[10px] text-faint">
+              <span className="mono shrink-0 whitespace-nowrap text-[10px] text-faint">
                 {checked.size} selected
               </span>
             </div>

@@ -33,6 +33,7 @@ type SidebarProps = {
   onSearch: () => void;
   onCapture: () => void;
   onOpenDesk: () => void;
+  onDeck: () => void;
 };
 
 export function Sidebar({
@@ -50,6 +51,7 @@ export function Sidebar({
   onSearch,
   onCapture,
   onOpenDesk,
+  onDeck,
 }: SidebarProps) {
   const orphanCount = notes.filter((n) => n.links.length === 0 && !n.inbox).length;
 
@@ -165,6 +167,18 @@ export function Sidebar({
               </li>
             );
           })}
+          <li>
+            <button
+              type="button"
+              data-deck-trigger
+              aria-label="Open CORTEX mission control"
+              onClick={onDeck}
+              className="group flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-[13px] text-muted transition-colors hover:bg-white/[0.04] hover:text-ink"
+            >
+              <Sparkles className="h-4 w-4 text-faint transition-colors group-hover:text-muted" aria-hidden="true" />
+              <span className="flex-1 text-left">Mission control</span>
+            </button>
+          </li>
         </ul>
       </nav>
 
@@ -364,6 +378,7 @@ export function MobileBar({ route, navigate, inboxCount, dueCount, onSearch, onC
         })}
         <button
           type="button"
+          data-deck-trigger
           onClick={onDeck}
           aria-label="Open CORTEX mission control"
           className="flex-1 rounded-md py-1.5 text-center text-[12px] text-muted transition-colors hover:text-ink"
