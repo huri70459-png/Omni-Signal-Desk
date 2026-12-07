@@ -56,6 +56,51 @@ recall@10  0.9444  (gate 0.90)
 
 Exit status `0`.
 
+### 2.1 CI (`gate.yml`, F0-03)
+
+`.github/workflows/gate.yml` runs on push to `main`, on every pull request and on
+`workflow_dispatch`. Node 24 with the npm cache, `npm ci`, `prisma generate` against the
+schema found by `find` (the job stops if there is none), then `npm run gate` under
+`pipefail`; the gate log and build stats are uploaded as `gate-output` for 14 days and a
+newer run cancels the one it supersedes. No secrets are injected, so the DB, Ollama and
+sandbox tests take the skip paths they already take here.
+
+**The workflow does not execute on this account yet.** Both triggers create a run, and
+both runs end before the first step:
+
+```
+run 47834161777  pull_request      completed failure   0 steps, runner_id 0
+run 47834265443  workflow_dispatch completed failure   0 steps, runner_id 0
+check-run annotation: "The job was not started because your account is locked due to a
+billing issue."
+```
+
+That is an account-level lock; it is lifted in GitHub billing settings, not in this
+repository. Until then CI proves nothing either way.
+
+**What was proved instead, locally.** A copy of `HEAD` in a scratch directory (outside the
+repository, `node_modules` symlinked, nothing committed) with one failing assertion
+appended to `src/lib/__tests__/graph.test.ts`:
+
+```
+FAIL  src/lib/__tests__/graph.test.ts > deliberately failing assertion
+AssertionError: expected 1 to be 2 // Object.is equality
+      Tests  1 failed | 248 passed (249)
+exit status 1        (server tests, build and eval never ran — the chain stops)
+```
+
+The same copy with that line removed:
+
+```
+      Tests  248 passed (248)
+✓ built in 3.68s
+nDCG@5     0.9558  (gate 0.90)
+exit status 0
+```
+
+So the gate does fail on a broken assertion and pass when it is restored; what remains
+unproven is that GitHub runs it, which is the billing lock above.
+
 ## 3. Inventories
 
 ### 3.1 Telemetry event contract
