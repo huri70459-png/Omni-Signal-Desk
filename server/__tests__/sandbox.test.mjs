@@ -258,3 +258,29 @@ test("runCommand refuses an over-cap command before executing it, even when appr
   );
   assert.equal(sdk.events.runs.length, 0, "an over-cap command must never reach the sandbox");
 });
+
+test("IPv4 private ranges are read through a general dotted-quad parse, not four octets only", async () => {
+  const sdk = fakeSdk({ stdout: "200" });
+  const { engine } = engineWith(sdk);
+  const { sandbox } = await engine.start({ plan: "1. read" });
+  // WHATWG IPv4 literals may use one to four parts (the last fills the bytes
+  // the earlier ones leave) and may carry a trailing dot, so "127.1" and
+  // "0x7f.0.0.1" are both 127.0.0.1 and must be refused.
+  const privateHosts = [
+    "http://127.1/",
+    "http://127.0.1/",
+    "http://0x7f.0.0.1/",
+    "http://0177.0.0.1/",
+    "http://2130706433/",
+    "http://127.0.0.1./",
+    "http://10.1/",
+    "http://192.168.1/",
+    "http://172.16.5.4/",
+  ];
+  for (const url of privateHosts) {
+    assert.throws(() => assertSafeUrl(url), /private host/, `${url} must be refused`);
+    await assert.rejects(() => engine.browseWebInSandbox({ sandbox, url }), /private host/, `${url} must not be browsed`);
+  }
+  assert.equal(sdk.events.runs.length, 0, "no private URL may reach the sandbox");
+  assert.equal(assertSafeUrl("http://93.184.216.34./").hostname, "93.184.216.34");
+});

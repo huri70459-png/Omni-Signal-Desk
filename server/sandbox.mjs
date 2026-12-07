@@ -110,10 +110,18 @@ export function shellQuote(value) {
   return `'${String(value).replace(/'/g, "'\\''")}'`;
 }
 
+// WHATWG IPv4 literals take one to four parts: the last part fills the bytes
+// the earlier ones leave, so "127.1" means 127.0.0.1 and "0x7f.0.0.1" means the
+// same. A host that does not parse this way is not an IPv4 address at all.
 function ipv4Value(host) {
-  const parts = host.split(".").map(Number);
-  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return null;
-  return parts.reduce((value, part) => value * 256 + part, 0);
+  const text = host.endsWith(".") ? host.slice(0, -1) : host;
+  const parts = text.split(".");
+  if (parts.length > 4 || parts.some((part) => !/^(?:0x[0-9a-f]+|\d+)$/i.test(part))) return null;
+  const values = parts.map(Number);
+  const last = values.pop();
+  if (values.some((value) => value > 255)) return null;
+  if (!Number.isInteger(last) || last >= 2 ** (8 * (4 - values.length))) return null;
+  return values.reduce((total, value, index) => total + value * 256 ** (3 - index), last);
 }
 
 function isPrivateV4(host) {
