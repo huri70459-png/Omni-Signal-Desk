@@ -1,6 +1,7 @@
 import type { BrainFile, Note, NoteType, Suggestion } from "./types";
 import { TYPE_LABEL } from "./types";
 import { migrateNotes } from "./migrate";
+import { baseUrl } from "./base";
 import { readJson, removeKey, STORE_KEYS, writeJson, type StoreResult } from "./store";
 import { buildSearchIndex, searchIndexed, type SearchIndex } from "./search";
 import { noteText, tokenize } from "./text";
@@ -104,7 +105,7 @@ export async function loadBrain(signal?: AbortSignal): Promise<BrainFile> {
   const started = Date.now();
   let response: Response;
   try {
-    response = await fetch("/brain.json", { signal, cache: "no-store" });
+    response = await fetch(baseUrl("/brain.json"), { signal, cache: "no-store" });
   } catch (error) {
     if ((error as Error).name === "AbortError") throw error;
     throw new Error("The vault could not be reached. Check that brain.json is available.");

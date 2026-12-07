@@ -78,7 +78,7 @@ The recall gate is the honest gap: the current suite would pass a retriever that
 
 Changing any line here is a plan change, not an implementation detail.
 
-- **Engine.** In-browser BM25 + hashed-vector RRF, no server dependency. Optional embedding provider through the local gateway. No Postgres/pgvector, Meilisearch or Elasticsearch at this corpus size.
+- **Engine.** In-browser BM25 + hashed-vector RRF, no server dependency. Optional embedding provider through the local gateway. No Postgres/pgvector, Meilisearch or Elasticsearch at this corpus size. The desk's retriever stays frozen here: the server-side memory graph (Prisma + pgvector) is a separate subsystem, already shipped in §11/§12, and never becomes the desk's search path.
 - **Index schema.** `chunk = {id, noteId, heading, text, termCounts, length, vector, fingerprint}`, `noteFingerprints: Map<noteId, fingerprint>`, `fingerprint = hash(raw + updatedAt + type + links)`, plus `stats = {maxDegree, inbound, recencyByNote}` computed once per build. Cache key `cortex.search.index.v2`; a schema change bumps the key.
 - **Ranking.** `1/(10 + rank_lex) + 0.9/(10 + rank_vec)`, then boosts **last** — `× (1 + 0.06·exp(-ageDays/90)) × (1 + 0.04·log1p(inbound)/log1p(maxInbound))`, ties by title. Filters are constraints, never boosts.
 - **Freshness.** Reindex changed notes only, debounced 250 ms; full rebuild only on import or cache-version bump. Budget: p95 < 50 ms/query and < 400 ms build at 2 000 notes.
@@ -87,6 +87,7 @@ Changing any line here is a plan change, not an implementation detail.
 - **Time.** Epoch milliseconds in memory, ISO 8601 in frontmatter, one formatter and one parser in `src/lib/time.ts`. Relative strings are read once by the migration and never written.
 - **Storage.** One `store.ts` repository over `localStorage` with versioned keys, `{ok}` results and surfaced failures; JSON export/import. IndexedDB behind the same interface only if a trigger fires.
 - **Security.** The gateway is loopback-only, enforces an Origin allow-list on state-changing routes, requires JSON content type, caps body/response size, and serves traces only to allow-listed or non-browser loopback requests (or any authenticated request when `SIGNAL_LIBRARIAN_TOKEN` is set).
+- **Fusion topology.** One origin, one host. The Next.js shell (from F1) is the only thing served; it hosts the unchanged Vite build at `/desk/*`, the deck at `/desk/CORTEX-ULTRON.html`, and proxies `/librarian/*` and `/telemetry` to the gateway on `127.0.0.1:4319`. The desk build therefore carries `base: "/desk/"`, and every app-owned URL goes through `baseUrl()` (`src/lib/base.ts`) over `import.meta.env.BASE_URL` instead of a root-absolute literal. Four invariants hold from F0 on: **I1** same origin, always — no subdomain or port split, which is what keeps `localStorage` and the vault record valid; **I2** the deck iframe stays same-origin and `fromParent` stays the only accepted message sender; **I3** SSE event type names are frozen (`SYSTEM_PERFORMANCE`, `AGENT_TASK_UPDATE`, …) — later phases consume them and never rename them; **I4** the default embedding provider stays `hashedProvider`; a model swap is an eval decision, never a side effect of wiring.
 
 ## 4. Gate protocol
 
@@ -347,7 +348,7 @@ After C5: one full manual pass in Chrome with a real folder (import, edit, confl
 
 ## 9. Non-goals
 
-Server-side database, search cluster, multi-user accounts, native packaging, cloud sync, AI-written note bodies by default, replacing d3 or the current design system.
+A search cluster, multi-user accounts, native packaging, cloud sync, AI-written note bodies by default, replacing d3 or the current design system. A server-side database is only the memory graph of §11/§12 — it never backs the desk's search. Under the fusion plan: no port of the desk UI to Next.js (the Vite build is served unchanged at `/desk/*`), no subdomain split, no rename of an SSE event type, and no change to the hashed embedding provider.
 
 ## 10. Assumptions
 
@@ -406,6 +407,19 @@ Playback: `range`/`filterGraphByTime`/`playbackRange`/`toMillis`/`visibleLabels`
 Proof: `node --test server/__tests__/{approval,graphAdmin}.test.mjs` (6 graph tests, approval suite) and `npx vitest run src/lib/__tests__/memoryGraph.test.ts` (17) pass. The routes were also driven against a real local Postgres 15 cluster: `GET /graph` returned the seeded rows with `createdAt`, `expand` 200, `link` 201 (a repeat link upserts the same id), `delete` 200 with the row gone, `merge` 200 with the dropped row and its self-edge removed, unknown node 404, `text/plain` 415, missing `Origin` 403. `npx prisma generate` must run after a schema change: the checked-in client predated `MemoryEdge.createdAt` and `/graph` answered 500 until it was regenerated. The local cluster has no pgvector, so `recallMemory`/`writeBackToMemory` (the `<=>` paths) stay unexercised; they need `DATABASE_URL` pointing at a database with the `vector` extension.
 
 Open finding: at 1440 the browser check reports 13 overlapping text boxes in the Files panel (`UtilityDock.tsx`, which has no diff against `main`) — the folder/file rows `VIDEO — script outline`, `youtube`, `YouTube channel`, `decisions`, the three `Decision — …` notes and `inbox`. The graph view itself reports 0 overlaps, 0 clipped text and 0 low-contrast text at 390/768/1440, and 0 on phone and tablet for the panel.
+
+## 13. Fusion roadmap (F0–F5)
+
+Added at F0-00. F1–F5 are not started; their scope is fixed here and detailed in each phase's own plan item. Invariants I1–I4 from §3 apply to every phase.
+
+| Phase | Scope | Acceptance gate | State |
+|---|---|---|---|
+| F0 · Baseline | Contract amendment (§3, §9, this section), `docs/fusion/BASELINE.md`, `docs/fusion/baseline/*.png`, `.github/workflows/gate.yml` | `npm run gate` exits 0 and BASELINE.md quotes that same run; CI runs green on the PR; a scratch commit that breaks one assertion turns CI red and reverting turns it green, both runs linked | this branch |
+| F1 · Shell and mount | One Next.js app hosting the Vite build at `/desk/*` and proxying `/librarian/*` and `/telemetry` to `127.0.0.1:4319` | The desk loads at `/desk/*` at 390/768/1440 with zero new console errors; no root-absolute app URL remains (`baseUrl()` on every one); the deck stays same-origin (I2); `npm run gate` exits 0 | not started |
+| F2 · Shared core | `packages/core` holding the `server/*.mjs` modules the gateway and the orchestrator both need | The gateway suites pass unchanged from the core location; no module exists twice; `npm run gate` exits 0 | not started |
+| F3 · Orchestrator process | The orchestrator as its own process over the shared core | `POST /orchestrator` 202 and `GET /orchestrator/:taskId` read-back hold across processes; event type names unchanged (I3); `npm run gate` exits 0 | not started |
+| F4 · Wire the surfaces | Deck drawer, telemetry stream and approvals served through the shell | Two open tabs stop consuming each other's events (cursor test) and the stream reconnects cleanly; the origin allow-list still answers 403 to a foreign origin; `npm run gate` exits 0 | not started |
+| F5 · Cutover | The shell becomes the only entry point | `/desk/*` is the only desk mount and requests to `/` reach it; eval thresholds met (nDCG@5 ≥ 0.90, recall@5 ≥ 0.78, recall@10 ≥ 0.90); `npm run gate` exits 0 | not started |
 
 ## Appendix — v1 shipped record
 

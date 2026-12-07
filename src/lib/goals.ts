@@ -1,3 +1,4 @@
+import { baseUrl } from "./base";
 import { noteText, tokenize } from "./text";
 import { updatedAt } from "./time";
 import type { Note } from "./types";
@@ -131,7 +132,7 @@ function slug(value: string): string {
 }
 
 export async function loadGoals(signal?: AbortSignal): Promise<GoalSet> {
-  const response = await fetch("/vault/goals.md", { signal, cache: "no-store" });
+  const response = await fetch(baseUrl("/vault/goals.md"), { signal, cache: "no-store" });
   if (!response.ok) throw new Error(`Goals artifact returned ${response.status}.`);
   return parseGoals(await response.text());
 }

@@ -1,3 +1,4 @@
+import { baseUrl } from "./base";
 import { suggestLinks } from "./brain";
 import { type DriftReport, type GoalSet, computeDrift } from "./goals";
 import { cosine, embed, type SearchIndex, searchIndexed } from "./search";
@@ -543,7 +544,7 @@ export const OFFLINE_HEALTH: LibrarianHealth = {
 
 export async function librarianHealth(signal?: AbortSignal): Promise<LibrarianHealth> {
   try {
-    const response = await fetch("/librarian/health", { signal, cache: "no-store" });
+    const response = await fetch(baseUrl("/librarian/health"), { signal, cache: "no-store" });
     if (!response.ok) return { ...OFFLINE_HEALTH, detail: `Gateway answered ${response.status}.` };
     const data = (await response.json()) as Partial<LibrarianHealth>;
     return {
@@ -620,7 +621,7 @@ export async function requestModelProposals(
     text: noteText(note).slice(0, NOTE_TEXT_CHARS),
   }));
   try {
-    const response = await fetch("/librarian/propose", {
+    const response = await fetch(baseUrl("/librarian/propose"), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({

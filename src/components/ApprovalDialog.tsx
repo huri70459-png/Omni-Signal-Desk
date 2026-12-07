@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, Check, ShieldCheck, X } from "lucide-react";
+import { baseUrl } from "../lib/base";
 import { subscribeTelemetry, type TelemetryEvent } from "../lib/telemetryBus";
 
 export type PendingApproval = {
@@ -61,7 +62,7 @@ export function ApprovalDialog() {
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch("/librarian/approval/respond", {
+      const response = await fetch(baseUrl("/librarian/approval/respond"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: pending.id, approved }),
