@@ -2416,6 +2416,19 @@ window.addEventListener('message',event=>{
   renderAgentTasks(message.payload&&message.payload.tasks);
 });
 
+/* graph memory: recall and write-back rows in the activity feed */
+window.addEventListener('message',event=>{
+  const message=event.data||{};
+  if(!BRIDGED)return;
+  const payload=message.payload||{};
+  if(message.type==='GRAPH_MEMORY_RECALL'){
+    logAct('note','Graph Memory',`Recalled ${payload.entity||'context'} (${payload.relation||'ISOLATED'}) via ${payload.model||'embedding'}`);
+  }
+  if(message.type==='GRAPH_MEMORY_WRITEBACK'){
+    logAct('note','Graph Memory',`Committed run memory: ${payload.entity||'TaskResult'}`);
+  }
+});
+
 startLive();
 initUltrons();
 })();

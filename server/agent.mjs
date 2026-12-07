@@ -9,18 +9,34 @@
  */
 import { updateTask } from "./tasks.mjs";
 
-const PLAN_PROMPT = (request) =>
-  `You are the Omni-Signal orchestrator. Write a short execution plan (max 6 numbered steps) for: ${request}`;
+const PLAN_PROMPT = (request, context) => {
+  const known = context?.primaryNode
+    ? `\nKnown context: ${context.primaryNode.content}\nRelations: ${(context.connections || [])
+        .map((edge) => `${edge.relation}${edge.target?.content ? ` → ${edge.target.content}` : ""}`)
+        .join("; ") || "none"}`
+    : "";
+  return `You are the Omni-Signal orchestrator. Write a short execution plan (max 6 numbered steps) for: ${request}${known}`;
+};
 
 export async function runAgent(
   id,
   prompt,
-  { chat, e2bKey = "", createSandbox, now = Date.now } = {},
+  { chat, e2bKey = "", createSandbox, memory = null, now = Date.now } = {},
 ) {
   updateTask(id, { status: "Planning", detail: "drafting a plan" }, now);
+
+  let context = null;
+  if (memory) {
+    try {
+      context = await memory.recallMemory(prompt);
+    } catch (error) {
+      updateTask(id, { detail: `graph recall unavailable: ${error?.message || String(error)}` }, now);
+    }
+  }
+
   let plan = "";
   try {
-    plan = await chat(PLAN_PROMPT(prompt));
+    plan = await chat(PLAN_PROMPT(prompt, context));
   } catch (error) {
     updateTask(
       id,
@@ -67,5 +83,15 @@ export async function runAgent(
     { status: "Deployed", detail: `plan delivered · ${plan.trim().split("\n").length} lines` },
     now,
   );
+  if (memory) {
+    try {
+      await memory.writeBackToMemory(
+        `Task planned and sandboxed: ${prompt}\n${plan.trim().slice(0, 400)}`,
+        "TaskResult",
+      );
+    } catch (error) {
+      updateTask(id, { detail: `write-back unavailable: ${error?.message || String(error)}` }, now);
+    }
+  }
   return { plan: plan.trim(), sandboxId: sandbox?.sandboxId || null };
 }

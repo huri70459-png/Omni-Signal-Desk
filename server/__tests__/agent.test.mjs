@@ -71,3 +71,48 @@ test("finished tasks drop out after the TTL, running ones do not", () => {
   assert.equal(ids.includes(running), true);
   activeTasks.delete(running);
 });
+
+test("recalled memory reaches the plan prompt and a finished run is written back", async () => {
+  const id = fresh();
+  let promptSeen = "";
+  let written = null;
+  const memory = {
+    recallMemory: async () => ({
+      primaryNode: { id: "n1", content: "The deck stores memory in Postgres" },
+      connections: [{ relation: "USES_TECH", target: { content: "pgvector" } }],
+    }),
+    writeBackToMemory: async (content, type) => {
+      written = { content, type };
+      return { id: "m_1" };
+    },
+  };
+  await runAgent(id, "ship it", {
+    chat: async (prompt) => {
+      promptSeen = prompt;
+      return "1. plan";
+    },
+    e2bKey: "test-key",
+    createSandbox: async () => ({ sandboxId: "sbx_1" }),
+    memory,
+  });
+  assert.match(promptSeen, /Known context: The deck stores memory in Postgres/);
+  assert.match(promptSeen, /USES_TECH/);
+  assert.equal(activeTasks.get(id).status, "Deployed");
+  assert.equal(written.type, "TaskResult");
+  assert.match(written.content, /Task planned and sandboxed: ship it/);
+});
+
+test("a graph recall failure does not fail the run", async () => {
+  const id = fresh();
+  await runAgent(id, "ship it", {
+    chat: async () => "1. plan",
+    memory: {
+      recallMemory: async () => {
+        throw new Error("connect ECONNREFUSED");
+      },
+      writeBackToMemory: async () => ({ id: "m_1" }),
+    },
+  });
+  assert.equal(activeTasks.get(id).status, "Blocked");
+});
+

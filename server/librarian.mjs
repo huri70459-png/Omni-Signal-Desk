@@ -17,6 +17,8 @@ import path from "node:path";
 import { collectTelemetry, sseFrame } from "./telemetry.mjs";
 import { createTask, listTasks, updateTask } from "./tasks.mjs";
 import { runAgent } from "./agent.mjs";
+import { createMemory } from "./graphMemory.mjs";
+import { drainMemoryEvents } from "./memoryQueue.mjs";
 
 const PORT = Number(process.env.LIBRARIAN_PORT || 4319);
 const HOST = process.env.LIBRARIAN_HOST || "127.0.0.1";
@@ -43,6 +45,19 @@ const MAX_EMBED_CHARS = 4000;
 const EMBED_LIMIT_PER_MINUTE = 120;
 const TRACE_DIR = path.resolve(process.cwd(), ".librarian");
 const TRACE_FILE = path.join(TRACE_DIR, "traces.jsonl");
+
+/* Graph memory is optional: no DATABASE_URL or no generated Prisma client
+ * disables recall/write-back instead of failing the gateway. */
+let prisma = null;
+if (process.env.DATABASE_URL) {
+  try {
+    const { PrismaClient } = await import("@prisma/client");
+    prisma = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL } } });
+  } catch (error) {
+    console.error(`graph memory disabled: ${error?.message || error}`);
+  }
+}
+const memory = createMemory({ prisma, ollamaUrl: OLLAMA_URL });
 
 const calls = [];
 const LIMIT_PER_MINUTE = 12;
@@ -514,6 +529,7 @@ const server = createServer(async (req, res) => {
         if (!closed) {
           res.write(sseFrame(event));
           res.write(sseFrame({ type: "AGENT_TASK_UPDATE", payload: { tasks: listTasks() } }));
+          for (const memoryEvent of drainMemoryEvents()) res.write(sseFrame(memoryEvent));
         }
       } catch {
         if (!closed) res.write(sseFrame({ type: "TELEMETRY_ERROR", payload: { message: "probe failed" } }));
@@ -547,6 +563,7 @@ const server = createServer(async (req, res) => {
       chat: orchestratorChat,
       e2bKey: E2B_API_KEY,
       createSandbox: startE2bSandbox,
+      memory,
     }).catch((error) => {
       updateTask(taskId, { status: "Failed", error: error?.message || String(error) });
     });

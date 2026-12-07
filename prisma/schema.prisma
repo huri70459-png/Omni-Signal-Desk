@@ -1,0 +1,34 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Represents an Entity in the Knowledge Graph (e.g., a Project, a Tech Stack, a User Preference)
+model MemoryNode {
+  id        String   @id @default(cuid())
+  content   String   // The raw text/memory
+  type      String   // e.g., 'Project', 'Bug', 'Architecture'
+  embedding Unsupported("vector(768)")? // 768 dimensions (matches Ollama's nomic-embed-text)
+
+  createdAt DateTime @default(now())
+
+  // Graph Relations
+  outgoingEdges MemoryEdge[] @relation("Source")
+  incomingEdges MemoryEdge[] @relation("Target")
+}
+
+// Represents the Relationship between two nodes
+model MemoryEdge {
+  id        String   @id @default(cuid())
+  sourceId  String
+  targetId  String
+  relation  String   // e.g., 'USES_TECH', 'RESOLVED_BY', 'RELATED_TO'
+  weight    Float    @default(1.0)
+
+  source MemoryNode @relation("Source", fields: [sourceId], references: [id], onDelete: Cascade)
+  target MemoryNode @relation("Target", fields: [targetId], references: [id], onDelete: Cascade)
+}
