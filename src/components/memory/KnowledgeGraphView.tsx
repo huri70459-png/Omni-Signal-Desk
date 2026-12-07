@@ -32,6 +32,7 @@ import {
   type GraphEdge,
   type GraphNode,
 } from "../../lib/memoryGraph";
+import { subscribeTelemetry } from "../../lib/telemetryBus";
 
 type MenuState = { nodeId: string; x: number; y: number };
 type DetailState = { node: GraphNode; neighbours: GraphNode[]; edges: GraphEdge[] };
@@ -79,6 +80,14 @@ function useSimulation(
 
   return positions;
 }
+
+// Event types that a merge or delete is announced with on the telemetry bus.
+// Kept as a named list so a test can pin it to what the server emits.
+export const LIVE_GRAPH_EVENTS: readonly string[] = [
+  "GRAPH_NODES_MERGED",
+  "GRAPH_NODE_DELETED",
+  "ENTITY_MERGED",
+];
 
 export function KnowledgeGraphView() {
   const [graph, setGraph] = useState<GraphData | null>(null);
@@ -147,6 +156,14 @@ export function KnowledgeGraphView() {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  // Live repaint: a merge or delete from the entity resolver or another tab is
+  // announced on the shared telemetry bus, so refresh instead of going stale.
+  useEffect(() => {
+    return subscribeTelemetry((event) => {
+      if (LIVE_GRAPH_EVENTS.includes(event.type)) void load();
+    });
+  }, [load]);
 
   // Playback: advancing cursors stop at the range's end and pause.
   useEffect(() => {
