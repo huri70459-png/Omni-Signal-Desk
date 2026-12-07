@@ -377,7 +377,9 @@ CORTEX phase 2: a real agent run behind `POST /orchestrator`, streamed to the de
 
 `runAgent` order: graph recall (context into the plan prompt) → model plan → review → sandbox execute → exit-code gate → write-back to memory → entity resolution. With no `E2B_API_KEY` the task is `Blocked` with that reason, never `Deployed`.
 
-Proof: `node --test server/__tests__/*.test.mjs` covers the sandbox contract with an injected fake SDK (the real path needs a key), the entity merges, and the blocked/failed agent paths. The deck check at 390/768/1440 opens the drawer, finds the mission control deck, and closes on Escape with 0 overlaps.
+The API: `POST /orchestrator` answers 202 `{taskId, response}` only after the origin check (403), content-type (415), rate ceiling (429) and query bounds (400); `GET /orchestrator/:taskId` reads the run back as 200 `{task}` or 404, so a client that got a 202 can find out how it ended. Ceilings are 12/min and 40/h, overridable with `LIBRARIAN_LIMIT_PER_MINUTE` / `LIBRARIAN_LIMIT_PER_HOUR`. A rejected body is not counted against the ceiling.
+
+Proof: `node --test server/__tests__/*.test.mjs` covers the sandbox contract with an injected fake SDK (the real path needs a key), the entity merges, and the blocked/failed agent paths; `server/__tests__/orchestrator.test.mjs` drives the real HTTP route against a spawned gateway — 403, 415, 400, 202, read-back, 404 and 429. The deck check at 390/768/1440 opens the drawer, finds the mission control deck, and closes on Escape with 0 overlaps. The Postgres memory paths need `DATABASE_URL` and are not exercised without it.
 
 ## Appendix — v1 shipped record
 

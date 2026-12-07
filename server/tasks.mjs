@@ -25,6 +25,11 @@ export function createTask({ id, prompt, now = Date.now }) {
   return task;
 }
 
+export function getTask(id, now = Date.now, ttl = TTL_MS) {
+  pruneTasks(now, ttl);
+  return activeTasks.get(id) ?? null;
+}
+
 export function updateTask(id, patch, now = Date.now) {
   const task = activeTasks.get(id);
   if (!task) return null;

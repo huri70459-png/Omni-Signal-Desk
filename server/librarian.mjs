@@ -15,7 +15,7 @@ import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { randomUUID, createHash } from "node:crypto";
 import path from "node:path";
 import { collectTelemetry, sseFrame } from "./telemetry.mjs";
-import { createTask, listTasks, updateTask } from "./tasks.mjs";
+import { createTask, getTask, listTasks, updateTask } from "./tasks.mjs";
 import { runAgent } from "./agent.mjs";
 import { createMemory } from "./graphMemory.mjs";
 import { drainTelemetryEvents } from "./memoryQueue.mjs";
@@ -64,15 +64,15 @@ const sandboxEngine = createSandboxEngine({ apiKey: E2B_API_KEY, templateId: E2B
 const entities = createEntityResolver({ prisma, chat: orchestratorChat, model: ORCHESTRATOR_MODEL });
 
 const calls = [];
-const LIMIT_PER_MINUTE = 12;
-const LIMIT_PER_HOUR = 40;
+const LIMIT_PER_MINUTE = Number(process.env.LIBRARIAN_LIMIT_PER_MINUTE) || 12;
+const LIMIT_PER_HOUR = Number(process.env.LIBRARIAN_LIMIT_PER_HOUR) || 40;
 
 function allowed() {
   const now = Date.now();
   const minute = calls.filter((at) => now - at < 60_000).length;
   const hour = calls.filter((at) => now - at < 3_600_000).length;
-  if (minute >= LIMIT_PER_MINUTE) return "Rate limit: 12 librarian calls per minute.";
-  if (hour >= LIMIT_PER_HOUR) return "Rate limit: 40 librarian calls per hour.";
+  if (minute >= LIMIT_PER_MINUTE) return `Rate limit: ${LIMIT_PER_MINUTE} librarian calls per minute.`;
+  if (hour >= LIMIT_PER_HOUR) return `Rate limit: ${LIMIT_PER_HOUR} librarian calls per hour.`;
   return null;
 }
 
@@ -557,6 +557,13 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  if (req.method === "GET" && url.pathname.startsWith("/orchestrator/")) {
+    const taskId = decodeURIComponent(url.pathname.slice("/orchestrator/".length));
+    const task = getTask(taskId);
+    if (!task) return json(res, 404, { error: "Unknown task id." });
+    return json(res, 200, { task });
+  }
+
   if (req.method === "POST" && url.pathname === "/orchestrator") {
     if (!originAllowed(req)) {
       return json(res, 403, { error: "Origin not allowed. Set LIBRARIAN_ALLOWED_ORIGINS for other hosts." });
@@ -564,6 +571,8 @@ const server = createServer(async (req, res) => {
     if (!String(req.headers["content-type"] || "").includes("application/json")) {
       return json(res, 415, { error: "Use content-type: application/json." });
     }
+    const limited = allowed();
+    if (limited) return json(res, 429, { error: limited });
     let body;
     try {
       body = JSON.parse(await readBody(req));
@@ -574,6 +583,7 @@ const server = createServer(async (req, res) => {
     if (!query || query.length > 2000) {
       return json(res, 400, { error: "query must be 1-2000 characters." });
     }
+    calls.push(Date.now());
     const taskId = `task_${Date.now().toString(36)}_${randomUUID().slice(0, 8)}`;
     createTask({ id: taskId, prompt: query });
     void runAgent(taskId, query, {
