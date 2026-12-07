@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildScene,
   filterGraphByTime,
+  graphLoadOutcome,
   nodeLabel,
   playbackRange,
   toMillis,
@@ -154,5 +155,33 @@ describe("visibleLabels", () => {
   it("skips nodes the layout has not placed yet", () => {
     const nodes = [node("a", "Alpha"), node("b", "Beta")];
     expect(visibleLabels(nodes, new Map([["b", { x: 10, y: 10 }]]))).toEqual(new Set(["b"]));
+  });
+});
+
+describe("graphLoadOutcome", () => {
+  it("accepts 2xx as a loaded graph", () => {
+    expect(graphLoadOutcome(200, { nodes: [], edges: [] } as never)).toEqual({ state: "ok" });
+    expect(graphLoadOutcome(204, null)).toEqual({ state: "ok" });
+  });
+
+  it("treats any 5xx as the store being unavailable and keeps the server's reason", () => {
+    expect(graphLoadOutcome(503, { error: "Graph memory is disabled: no DATABASE_URL." })).toEqual({
+      state: "unavailable",
+      message: "Graph memory is disabled: no DATABASE_URL.",
+    });
+    expect(graphLoadOutcome(500, { error: 'relation "GraphNode" does not exist' })).toEqual({
+      state: "unavailable",
+      message: 'relation "GraphNode" does not exist',
+    });
+    expect(graphLoadOutcome(502, null)).toEqual({ state: "unavailable", message: "the gateway answered 502" });
+  });
+
+  it("treats a 4xx as a request error with the server's message", () => {
+    expect(graphLoadOutcome(400, { error: "limit must be a number" })).toEqual({
+      state: "error",
+      message: "limit must be a number",
+    });
+    expect(graphLoadOutcome(404, null)).toEqual({ state: "error", message: "the gateway answered 404" });
+    expect(graphLoadOutcome(429, { error: "Slow down." })).toEqual({ state: "error", message: "Slow down." });
   });
 });

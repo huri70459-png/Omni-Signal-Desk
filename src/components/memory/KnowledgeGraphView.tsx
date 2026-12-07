@@ -23,6 +23,7 @@ import {
 } from "d3-force";
 import {
   filterGraphByTime,
+  graphLoadOutcome,
   nodeLabel,
   playbackRange,
   toMillis,
@@ -119,14 +120,15 @@ export function KnowledgeGraphView() {
         | (GraphData & { prisma?: boolean })
         | { error?: string }
         | null;
-      if (response.status === 503) {
-        setDisabled((body as { error?: string })?.error || "Graph memory needs DATABASE_URL.");
+      const outcome = graphLoadOutcome(response.status, body);
+      if (outcome.state === "unavailable") {
+        setDisabled(outcome.message);
         setGraph(null);
         setLoadError(null);
         return;
       }
       setDisabled(null);
-      if (!response.ok) throw new Error((body as { error?: string })?.error || `the gateway answered ${response.status}`);
+      if (outcome.state === "error") throw new Error(outcome.message);
       const data = body as GraphData;
       setGraph(data);
       const next = playbackRange(data);
