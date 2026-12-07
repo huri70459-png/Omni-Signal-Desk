@@ -20,6 +20,12 @@ Operate under strict architectural compliance for **Omni-Signal-Desk**. Adhere t
 | Agent loop | Custom `runAgent` in `server/agent.mjs`, `activeTasks` Map in `server/tasks.mjs` |
 | Testing | `vitest` for `src/`, `node --test` for `server/` |
 | Build/verify | `npm run gate` (5-step strict pipeline) |
+| Shell (Fusion — not yet in repo, from F1) | One Next.js app serving the unchanged Vite build at `/desk/*` on the same origin (I1) |
+| Orchestrator (Fusion — not yet in repo, from F1) | Separate process importing the shared `server/*.mjs` modules through `packages/core`, never a second implementation |
+| Model gateway (Fusion — not yet in repo, from F1) | The existing `server/librarian.mjs` on `127.0.0.1:4319`, reached only through the shell's proxy |
+| Sandbox (Fusion — not yet in repo, from F1) | `server/sandbox.mjs` E2B lifecycle reused by the orchestrator, no second sandbox |
+
+The four Fusion rows say where F1 is going. The rows above them stay ground truth until the phase that lands each one.
 
 ### 2. The six pillars
 
