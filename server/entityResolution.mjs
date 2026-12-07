@@ -4,7 +4,9 @@
  *
  * Candidate pairs are bounded by cosine distance in SQL (same type only), the
  * judge must answer YES in so many words, and a failed merge leaves both nodes
- * in place. Every merge emits ENTITY_MERGED into the telemetry queue.
+ * in place. A pair whose nodes are already gone — merged earlier in the same
+ * run, or removed before the run — is skipped, never recorded. Every real merge
+ * emits ENTITY_MERGED into the telemetry queue.
  */
 import { emitTelemetryEvent } from "./memoryQueue.mjs";
 
@@ -76,14 +78,26 @@ export function createEntityResolver({
 
   async function mergePair(pair) {
     if (pair.keepId === pair.dropId) throw new Error("refusing to merge a node into itself");
+    // Both nodes are re-read here: the candidate list is fetched once per run, so
+    // an earlier pair in the same run may already have merged one of them away.
+    const [kept, dropped] = await Promise.all([
+      prisma.memoryNode.findUnique({ where: { id: pair.keepId } }),
+      prisma.memoryNode.findUnique({ where: { id: pair.dropId } }),
+    ]);
+    if (!kept || !dropped) throw new Error("both nodes must exist to merge them");
     const statements = MERGE_STATEMENTS(pair.keepId, pair.dropId);
     // One transaction, so a failure cannot leave half the edges moved. Without
     // it, each statement is awaited before the next one is even created.
     if (typeof prisma.$transaction === "function") {
-      await prisma.$transaction(statements.map((s) => prisma.$executeRawUnsafe(s.sql, ...s.values)));
+      // The last statement is the node delete; anything but 1 row means the drop
+      // node was already gone, so the merge must not be recorded as a success.
+      const results = await prisma.$transaction(statements.map((s) => prisma.$executeRawUnsafe(s.sql, ...s.values)));
+      if (Number(results[results.length - 1]) !== 1) throw new Error(`node ${pair.dropId} no longer exists`);
       return;
     }
-    for (const statement of statements) await prisma.$executeRawUnsafe(statement.sql, ...statement.values);
+    let removedRows = 0;
+    for (const statement of statements) removedRows = await prisma.$executeRawUnsafe(statement.sql, ...statement.values);
+    if (Number(removedRows) !== 1) throw new Error(`node ${pair.dropId} no longer exists`);
   }
 
   async function resolveDuplicateEntities() {
@@ -95,7 +109,12 @@ export function createEntityResolver({
 
     const merged = [];
     const skipped = [];
+    const removed = new Set();
     for (const pair of pairs) {
+      if (removed.has(pair.keepId) || removed.has(pair.dropId)) {
+        skipped.push({ pair: [pair.keepId, pair.dropId], reason: "stale pair: a node was merged earlier in this run" });
+        continue;
+      }
       let verdict;
       try {
         verdict = parseVerdict(await chat(judgePrompt(pair)));
@@ -122,6 +141,7 @@ export function createEntityResolver({
         model,
         timestamp: now(),
       };
+      removed.add(pair.dropId);
       merged.push(record);
       emit({ type: "ENTITY_MERGED", payload: record });
     }

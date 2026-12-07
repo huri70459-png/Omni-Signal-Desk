@@ -25,6 +25,9 @@ function fakePrisma(pairs = [PAIR]) {
       calls.push({ kind: "query", values });
       return pairs;
     },
+    memoryNode: {
+      findUnique: async ({ where }) => ({ id: where.id }),
+    },
     $executeRawUnsafe: async (sql, ...values) => {
       calls.push({ kind: "exec", sql, values });
       return 1;
@@ -92,9 +95,11 @@ test("a merge runs as one transaction, and a failed one merges nothing", async (
   const batches = [];
   const prisma = {
     $queryRaw: async () => [PAIR],
+    memoryNode: { findUnique: async ({ where }) => ({ id: where.id }) },
     $executeRawUnsafe: (sql, ...values) => ({ sql, values }),
     $transaction: async (statements) => {
       batches.push(statements);
+      return statements.map(() => 1);
     },
   };
   const resolver = createEntityResolver({ prisma, chat: async () => "YES", emit: () => {} });
@@ -106,6 +111,7 @@ test("a merge runs as one transaction, and a failed one merges nothing", async (
   const emitted = [];
   const failing = {
     $queryRaw: async () => [PAIR],
+    memoryNode: { findUnique: async ({ where }) => ({ id: where.id }) },
     $executeRawUnsafe: (sql, ...values) => ({ sql, values }),
     $transaction: async () => {
       throw new Error("deadlock detected");
@@ -135,6 +141,7 @@ test("a judge or merge failure is skipped, never fatal", async () => {
 
   const failingMerge = {
     $queryRaw: async () => [PAIR],
+    memoryNode: { findUnique: async ({ where }) => ({ id: where.id }) },
     $executeRawUnsafe: async () => {
       throw new Error("relation does not exist");
     },
@@ -150,4 +157,125 @@ test("no database or no judge is reported, not crashed on", async () => {
   assert.deepEqual((await noDb.resolveDuplicateEntities()).checked, 0);
   const noChat = createEntityResolver({ prisma: fakePrisma() });
   assert.match((await noChat.resolveDuplicateEntities()).skipped[0].reason, /no judge model/);
+});
+
+// Stale-pair fakes: an in-memory store honouring Prisma's return contract —
+// $executeRawUnsafe resolves to an affected-row count, $transaction(array) to the
+// array of counts. Not atomic (atomicity is Prisma's job); no test below
+// exercises mid-merge rollback.
+function graphFake({ nodes, edges = [], pairs }) {
+  const state = {
+    nodes: new Map(nodes.map((n) => [n.id, { ...n }])),
+    edges: edges.map((e) => ({ ...e })),
+  };
+  const assertNode = (id) => {
+    if (!state.nodes.has(id)) throw new Error(`FK violation: no MemoryNode ${id}`);
+  };
+  return {
+    state,
+    memoryNode: { findUnique: async ({ where }) => state.nodes.get(where.id) ?? null },
+    $queryRaw: async () => pairs,
+    $executeRawUnsafe: async (sql, ...values) => {
+      if (sql.startsWith('UPDATE "MemoryEdge" SET "sourceId"')) {
+        const [keep, drop] = values;
+        const hit = state.edges.filter((e) => e.sourceId === drop);
+        if (hit.length) assertNode(keep);
+        hit.forEach((e) => { e.sourceId = keep; });
+        return hit.length;
+      }
+      if (sql.startsWith('UPDATE "MemoryEdge" SET "targetId"')) {
+        const [keep, drop] = values;
+        const hit = state.edges.filter((e) => e.targetId === drop);
+        if (hit.length) assertNode(keep);
+        hit.forEach((e) => { e.targetId = keep; });
+        return hit.length;
+      }
+      if (sql.includes('WHERE "sourceId" = "targetId"')) {
+        const before = state.edges.length;
+        state.edges = state.edges.filter((e) => e.sourceId !== e.targetId);
+        return before - state.edges.length;
+      }
+      if (sql.includes("a.ctid > b.ctid")) {
+        const seen = new Set();
+        const kept = [];
+        let removed = 0;
+        for (const e of state.edges) {
+          const key = `${e.sourceId}|${e.targetId}|${e.relation}`;
+          if (seen.has(key)) { removed += 1; continue; }
+          seen.add(key);
+          kept.push(e);
+        }
+        state.edges = kept;
+        return removed;
+      }
+      if (sql.startsWith('DELETE FROM "MemoryNode"')) {
+        return state.nodes.delete(values[0]) ? 1 : 0;
+      }
+      throw new Error(`unexpected SQL: ${sql}`);
+    },
+    $transaction: async (ops) => Promise.all(ops),
+  };
+}
+
+const stalePair = (keepId, dropId) => ({
+  keepId, keepContent: keepId, keepType: "Concept",
+  dropId, dropContent: dropId, dropType: "Concept",
+  distance: 0.05,
+});
+
+const staleResolver = (prisma, events) =>
+  createEntityResolver({ prisma, chat: async () => "YES\nsame entity", emit: (e) => events.push(e), now: () => 1_700_000_000_000 });
+
+test("stale drop in-run: no phantom merge, one skip, one event", async () => {
+  const prisma = graphFake({ nodes: [{ id: "a" }, { id: "b" }, { id: "c" }], pairs: [stalePair("a", "c"), stalePair("b", "c")] });
+  const events = [];
+  const result = await staleResolver(prisma, events).resolveDuplicateEntities();
+  assert.equal(result.merged.length, 1);
+  assert.equal(events.length, 1);
+  assert.ok(result.skipped.some((s) => /stale/.test(s.reason)));
+  assert.equal(prisma.state.nodes.has("c"), false);
+  assert.equal(prisma.state.nodes.has("b"), true);
+});
+
+test("stale keep in-run with isolated drop: node c survives (data-loss pin)", async () => {
+  const prisma = graphFake({ nodes: [{ id: "a" }, { id: "b" }, { id: "c" }], pairs: [stalePair("a", "b"), stalePair("b", "c")] });
+  const events = [];
+  const result = await staleResolver(prisma, events).resolveDuplicateEntities();
+  assert.equal(result.merged.length, 1);
+  assert.equal(prisma.state.nodes.has("c"), true);
+  assert.ok(result.skipped.some((s) => /stale/.test(s.reason)));
+});
+
+test("cross-run drop gone: affected-rows guard records a skip, emits nothing", async () => {
+  const prisma = graphFake({ nodes: [{ id: "a" }], pairs: [stalePair("a", "b")] });
+  const events = [];
+  const result = await staleResolver(prisma, events).resolveDuplicateEntities();
+  assert.equal(result.merged.length, 0);
+  assert.equal(events.length, 0);
+  assert.ok(result.skipped.some((s) => /no longer exists|must exist/.test(s.reason)));
+});
+
+test("cross-run keep gone with isolated drop: pre-check saves the drop node", async () => {
+  const prisma = graphFake({ nodes: [{ id: "b" }], pairs: [stalePair("a", "b")] });
+  const events = [];
+  const result = await staleResolver(prisma, events).resolveDuplicateEntities();
+  assert.equal(result.merged.length, 0);
+  assert.equal(prisma.state.nodes.has("b"), true);
+  assert.ok(result.skipped.some((s) => /must exist/.test(s.reason)));
+});
+
+test("regression: a live pair still merges, re-routes edges, emits once", async () => {
+  const prisma = graphFake({
+    nodes: [{ id: "a" }, { id: "b" }, { id: "c" }],
+    edges: [{ id: "e1", sourceId: "b", targetId: "c", relation: "RELATED_TO" }],
+    pairs: [stalePair("a", "b")],
+  });
+  const events = [];
+  const result = await staleResolver(prisma, events).resolveDuplicateEntities();
+  assert.equal(result.merged.length, 1);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].type, "ENTITY_MERGED");
+  assert.equal(events[0].payload.keptId, "a");
+  assert.equal(prisma.state.edges[0].sourceId, "a");
+  assert.equal(prisma.state.nodes.has("b"), false);
 });
