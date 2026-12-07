@@ -37,17 +37,17 @@ $ git grep -c "fromParent" -- <the four paths>
 ```
 
 ```
-$ git grep -n "innerHTML" -- Dashboard/CORTEX-ULTRON.html | head
-Dashboard/CORTEX-ULTRON.html:1067:function soundIcon(){$('soundBtn').innerHTML=S.muted
-Dashboard/CORTEX-ULTRON.html:1078: t.innerHTML='<span>'+msg+'</span>'+(undo?'<button>Undo</button>':'');
-Dashboard/CORTEX-ULTRON.html:1092:function showTip(html,x,y){tip.innerHTML=html;tip.classList.add('on');
-Dashboard/CORTEX-ULTRON.html:1207: el.innerHTML=s;
-Dashboard/CORTEX-ULTRON.html:1215: el.innerHTML=(fill?'<path d="'+d+'" ...':'')+'<path d="'+d+'" .../>';
+$ git show f7d98e9:"Dashboard/CORTEX-ULTRON.html" | grep -n "innerHTML" | head
+1067:function soundIcon(){$('soundBtn').innerHTML=S.muted
+1078: t.innerHTML='<span>'+msg+'</span>'+(undo?'<button>Undo</button>':'');
+1092:function showTip(html,x,y){tip.innerHTML=html;tip.classList.add('on');
+1207: el.innerHTML=s;
+1215: el.innerHTML=(fill?'<path d="'+d+'" ...':'')+'<path d="'+d+'" .../>';
 ```
 
-Strings reach `innerHTML` by concatenation with no escaping step (line 1078 is
-the clearest case: `msg` is interpolated raw), and nothing checks a message's
-origin. They are stale, unhardened copies, not a second deck.
+Strings reach `innerHTML` by concatenation with no escaping step (line 1078 of
+the blob is the clearest case: `msg` is interpolated raw), and nothing checks a
+message's origin. They are stale, unhardened copies, not a second deck.
 
 ## Reference check before deletion
 
