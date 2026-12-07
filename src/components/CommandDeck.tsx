@@ -54,7 +54,7 @@ export function CommandDeck({ open, onClose }: { open: boolean; onClose: () => v
             <div className="fixed inset-0 z-50 flex justify-end">
           <button
             type="button"
-            aria-label="Close mission control"
+            aria-hidden="true"
             tabIndex={-1}
             className="absolute inset-0 animate-fade bg-black/65 backdrop-blur-sm"
             onClick={onClose}
@@ -72,7 +72,7 @@ export function CommandDeck({ open, onClose }: { open: boolean; onClose: () => v
                 <div className="eyebrow text-accent">CORTEX ULTRON</div>
                 <div className="truncate text-[12.5px] font-medium">Mission control deck</div>
               </div>
-              <span className="mono hidden items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-muted sm:flex" aria-live="polite">
+              <span className="mono flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-muted" aria-live="polite">
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${feed === "live" ? "bg-accent" : feed === "connecting" ? "bg-amber-400" : "bg-muted"}`}
                   aria-hidden="true"
