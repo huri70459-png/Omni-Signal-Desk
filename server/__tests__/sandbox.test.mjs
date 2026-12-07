@@ -193,6 +193,37 @@ test("the five original rm cases keep the reason string byte-for-byte", () => {
   }
 });
 
+test("separators and quotes do not hide a recursive delete", () => {
+  const cases = [
+    ["true;rm", "true;rm -rf /tmp/x"],
+    ["cd /tmp;rm", "cd /tmp;rm -rf /tmp/x"],
+    ["echo hi|rm", "echo hi|rm -rf /tmp/x"],
+    ["(rm", "(rm -rf /tmp/x)"],
+    ["`rm", "`rm -rf /tmp/x`"],
+    ["$(rm", "$(rm -rf /tmp/x)"],
+    ["&rm", "&rm -rf /tmp/x"],
+    ['bash -c "rm"', 'bash -c "rm -rf /tmp/x"'],
+    ["sh -c 'rm'", "sh -c 'rm -rf /tmp/x'"],
+    ["rm -R", "rm -R /tmp/x"],
+    ["rm -Rv", "rm -Rv /tmp/x"],
+  ];
+  assert.equal(cases.length, 11);
+  for (const [shape, command] of cases) {
+    const risk = classifyCommandRisk(command);
+    assert.equal(risk.dangerous, true, `${shape} (${command}) must be gated`);
+    assert.equal(risk.riskLevel, "critical", shape);
+    assert.equal(risk.reason, "recursive or forced delete (rm -r/-f)", shape);
+  }
+});
+
+test("a -- before the operand still leaves rm open", () => {
+  for (const command of ["rm -- -rf /tmp/x", "rm -- --force /tmp/x", "python3 '/tmp/agent_task.py'"]) {
+    const risk = classifyCommandRisk(command);
+    assert.equal(risk.dangerous, false, `${command} must stay open`);
+    assert.equal(risk.reason, "");
+  }
+});
+
 test("the at-cap rm flag train is still gated and classifies in under 10 ms", () => {
   const command = "rm -" + "r".repeat(7996);
   assert.equal(command.length, 8000);

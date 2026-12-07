@@ -81,8 +81,15 @@ export function classifyCommandRisk(command) {
 // backtracks quadratically on a long flag train. Parse the argument run as
 // tokens instead; "--" ends the flags, and the first non-flag operand ends
 // the options in practice.
+//
+// Shell operators and quoting glue "rm" to what precedes it ("a;rm", "$(rm",
+// 'bash -c "rm"'), so break on them before splitting. This is a denylist
+// heuristic, not a shell parser: quoted text is flattened too, so
+// echo 'rm -rf' gates as well.
+const TOKEN_BREAKS = /[;|&()`$"']/g;
+
 function isRecursiveOrForcedDelete(text) {
-  const tokens = text.split(/\s+/);
+  const tokens = text.replace(TOKEN_BREAKS, " ").split(/\s+/);
   for (let index = 0; index < tokens.length; index += 1) {
     if (!/(^|\/)rm$/.test(tokens[index])) continue;
     for (let i = index + 1; i < tokens.length; i += 1) {
@@ -91,7 +98,7 @@ function isRecursiveOrForcedDelete(text) {
       if (arg.startsWith("--")) {
         const flag = arg.slice(2);
         if (flag === "recursive" || flag === "force") return true;
-      } else if (/[rf]/.test(arg.slice(1))) {
+      } else if (/[rRf]/.test(arg.slice(1))) {
         return true;
       }
     }
