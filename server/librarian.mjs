@@ -526,6 +526,13 @@ const server = createServer(async (req, res) => {
   }
 
   if (req.method === "GET" && url.pathname === "/telemetry") {
+    /* The app's EventSource is same-origin and carries no Origin header, so a
+     * missing header has to stay allowed here — originAllowed() rejects it.
+     * A present but foreign Origin is refused, which is what stops another
+     * site from opening the stream and draining its queue. */
+    if (req.headers.origin && !originAllowed(req)) {
+      return json(res, 403, { error: "Origin not allowed. Set LIBRARIAN_ALLOWED_ORIGINS for other hosts." });
+    }
     res.writeHead(200, {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache, no-transform",
