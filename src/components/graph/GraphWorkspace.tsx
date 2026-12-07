@@ -727,7 +727,7 @@ export function GraphWorkspace({
         })}
       </ul>
       <div className="border-t border-white/8 px-3.5 py-2 text-[10px] text-faint">
-        {notes.filter((note) => filters.has(note.type)).length} of {notes.length} notes in view
+        {notes.filter((note) => filters.has(note.type)).length} of {notes.length} notes visible
       </div>
     </aside>
   );
