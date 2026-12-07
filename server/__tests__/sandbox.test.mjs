@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MAX_CODE_CHARS, assertSafeUrl, createSandboxEngine, shellQuote } from "../sandbox.mjs";
-import { classifyCommandRisk } from "../sandbox.mjs";
+import { MAX_CODE_CHARS, assertSafeUrl, createSandboxEngine, shellQuote } from "../../packages/core/src/sandbox.mjs";
+import { classifyCommandRisk } from "../../packages/core/src/sandbox.mjs";
 
 function fakeSdk({ exitCode = 0, stdout = "ok", stderr = "", onCreate } = {}) {
   const events = { writes: [], runs: [], created: [], killed: 0 };

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemory } from "../graphMemory.mjs";
-import { MERGE_STATEMENTS } from "../entityResolution.mjs";
+import { createMemory } from "../../packages/core/src/graphMemory.mjs";
+import { MERGE_STATEMENTS } from "../../packages/core/src/entityResolution.mjs";
 
 /** Fake Prisma client: real memoryNode/memoryEdge models over Maps, with the
  *  raw-SQL merge statements simulated so the shared MERGE_STATEMENTS path is

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createApprovalQueue } from "../approvalQueue.mjs";
-import { classifyCommandRisk, createSandboxEngine } from "../sandbox.mjs";
+import { createApprovalQueue } from "../../packages/core/src/approvalQueue.mjs";
+import { classifyCommandRisk, createSandboxEngine } from "../../packages/core/src/sandbox.mjs";
 
 function queueWith(overrides = {}) {
   const events = [];

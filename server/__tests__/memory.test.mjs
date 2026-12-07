@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemory } from "../graphMemory.mjs";
+import { createMemory } from "../../packages/core/src/graphMemory.mjs";
 import {
   createTelemetryCursor,
   drainMemoryEvents,
   emitMemoryEvent,
   memoryEventQueue,
   telemetryHeadSeq,
-} from "../memoryQueue.mjs";
+} from "../../packages/core/src/memoryQueue.mjs";
 
 function fakePrisma(nodes, edges = []) {
   return {
