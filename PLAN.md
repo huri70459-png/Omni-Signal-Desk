@@ -174,10 +174,10 @@ Change: proposal schema `{kind:"link"|"merge"|"retitle"|"summarise", targets, ci
 Acceptance: fabricated quote → 422 and nothing applied; the same merge applied twice yields one merge; undo restores byte-identical raw.
 Test: `librarian.test.ts` + gateway test.
 
-**P1-04 · Drift denominator is the due count** — `src/lib/librarian.ts`
-Change: `denominator = dueReviews().length`; zero due → `{score: 0, state: "no-data"}`, not 100.
+**P1-04 · Drift denominator is the due count** — `src/lib/goals.ts`
+Change: the review-debt weight is `Math.min(24, dueCount * 1.5)` (1 due → 1.5, 2 → 3, 24 → 24, 60 → 24), so no single debt term can exceed the 0–100 scale; an empty review schedule (`reviewActive` 0) → `{score: 0, state: "no-data"}`, not 100.
 Acceptance: 24 due → no component divides by more than 24; 100 random fixtures → score within [0, 100]; empty due → `no-data`.
-Test: `goals.test.ts`.
+Test: `goals.test.ts` (pins 1→1.5, 2→3, 24→24, 60→24 and the `no-data` case).
 
 **P1-05 · Wiki links and generated pages** — `src/lib/wiki.ts`, `src/components/librarian/WikiView.tsx`
 Change: render `[[links]]` as internal anchors and title chips; exclude `generated: true` pages from import and retrieval.
