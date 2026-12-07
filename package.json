@@ -1,5 +1,5 @@
 {
-  "name": "signal-desk",
+  "name": "cortex-signal-desk",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -9,13 +9,19 @@
     "preview": "vite preview",
     "librarian": "node server/librarian.mjs",
     "typecheck": "tsc -b",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:gateway": "node --test server/__tests__/gateway.test.mjs",
+    "eval": "vitest run src/lib/__tests__/eval.test.ts --reporter=verbose",
+    "gate": "tsc -b --pretty false && vitest run --reporter=dot && node --test server/__tests__/*.test.mjs && vite build && npm run eval"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.5",
     "@fontsource-variable/jetbrains-mono": "^5.2.5",
+    "@prisma/client": "^6.19.3",
     "d3-force": "^3.0.0",
+    "e2b": "^2.67.1",
     "lucide-react": "^0.468.0",
+    "prisma": "^6.19.3",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

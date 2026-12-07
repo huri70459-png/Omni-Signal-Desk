@@ -4,13 +4,16 @@ import { collapseDiff, diffCounts, diffLines } from "../../lib/diff";
 import { loadGoals, type GoalSet } from "../../lib/goals";
 import {
   compileWiki,
+  linkifyWiki,
   pageKindLabel,
   readWiki,
   refreshWiki,
   saveWiki,
   stalePages,
+  wikiLinkIndex,
   type WikiKind,
   type WikiPage,
+  type WikiSegment,
 } from "../../lib/wiki";
 import type { Note } from "../../lib/types";
 
@@ -102,7 +105,7 @@ export function WikiView({ notes, onOpenNote, onToast }: Props) {
       </header>
 
       <div className="grid gap-4 lg:grid-cols-[292px_1fr]">
-        <aside className="panel h-fit p-3">
+        <aside aria-label="Wiki pages" className="panel h-fit p-3">
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -243,8 +246,9 @@ export function WikiView({ notes, onOpenNote, onToast }: Props) {
               ) : null}
 
               <article className="mt-3">
-                <MarkdownPreview markdown={selected.markdown} />
+                <MarkdownPreview markdown={selected.markdown} notes={notes} onOpenNote={onOpenNote} />
               </article>
+              <OutboundLinks markdown={selected.markdown} notes={notes} onOpenNote={onOpenNote} />
             </>
           ) : (
             <p className="py-10 text-center text-[12px] text-faint">
@@ -257,16 +261,17 @@ export function WikiView({ notes, onOpenNote, onToast }: Props) {
   );
 }
 
-function MarkdownPreview({ markdown }: { markdown: string }) {
+function MarkdownPreview({ markdown, notes, onOpenNote }: { markdown: string; notes: Note[]; onOpenNote: (id: string) => void }) {
   const frontmatter = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
   const bodyText = frontmatter ? markdown.slice(frontmatter[0].length) : markdown;
   const lines = bodyText.split("\n");
+  const index = wikiLinkIndex(notes);
   const body: ReactNode[] = [];
 
-  lines.forEach((line, index) => {
+  lines.forEach((line, lineNumber) => {
     if (line.startsWith("# ")) {
       body.push(
-        <h1 key={index} className="mb-3 font-display text-[20px] leading-tight text-ink">
+        <h1 key={lineNumber} className="mb-3 font-display text-[20px] leading-tight text-ink">
           {line.slice(2)}
         </h1>,
       );
@@ -274,7 +279,7 @@ function MarkdownPreview({ markdown }: { markdown: string }) {
     }
     if (line.startsWith("## ")) {
       body.push(
-        <h2 key={index} className="mb-1.5 mt-5 font-display text-[15px] leading-tight text-ink">
+        <h2 key={lineNumber} className="mb-1.5 mt-5 font-display text-[15px] leading-tight text-ink">
           {line.slice(3)}
         </h2>,
       );
@@ -282,7 +287,7 @@ function MarkdownPreview({ markdown }: { markdown: string }) {
     }
     if (line.startsWith("### ")) {
       body.push(
-        <h3 key={index} className="mb-1 mt-3 text-[12.5px] font-medium text-ink">
+        <h3 key={lineNumber} className="mb-1 mt-3 text-[12.5px] font-medium text-ink">
           {line.slice(4)}
         </h3>,
       );
@@ -290,19 +295,91 @@ function MarkdownPreview({ markdown }: { markdown: string }) {
     }
     if (/^\s*[-*]\s+/.test(line)) {
       body.push(
-        <p key={index} className="flex gap-2 py-0.5 text-[12px] leading-[1.65] text-muted">
-          <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-accent/70" />
-          <span>{line.replace(/^\s*[-*]\s+/, "")}</span>
+        <p key={lineNumber} className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 py-0.5 text-[12px] leading-[1.65] text-muted">
+          <span className="h-1 w-1 shrink-0 self-center rounded-full bg-accent/70" />
+          <WikiSegments text={line.replace(/^\s*[-*]\s+/, "")} index={index} onOpenNote={onOpenNote} />
         </p>,
       );
       return;
     }
     if (!line.trim()) return;
     body.push(
-      <p key={index} className="py-0.5 text-[12px] leading-[1.7] text-muted">
-        {line}
+      <p key={lineNumber} className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 py-0.5 text-[12px] leading-[1.7] text-muted">
+        <WikiSegments text={line} index={index} onOpenNote={onOpenNote} />
       </p>,
     );
   });
   return <div>{body}</div>;
+}
+
+function WikiSegments({ text, index, onOpenNote }: { text: string; index: Map<string, string>; onOpenNote: (id: string) => void }) {
+  const segments: WikiSegment[] = linkifyWiki(text, index);
+  return (
+    <>
+      {segments.map((segment, position) => {
+        if ("text" in segment) {
+          const text = position === 1 ? segment.text.replace(/^\s*—\s*/, "") : segment.text;
+          return (
+            <span key={position} className="min-w-0">
+              {text}
+            </span>
+          );
+        }
+        return segment.link.noteId ? (
+          <a
+            key={position}
+            href={segment.link.href}
+            onClick={(event) => {
+              event.preventDefault();
+              onOpenNote(segment.link.noteId as string);
+            }}
+            className="inline-block whitespace-nowrap rounded-md border border-accent/30 bg-accent/10 px-1 font-mono text-[11px] leading-[1.35] text-accent transition-colors hover:border-accent/60 hover:bg-accent/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+          >
+            {segment.link.label}
+          </a>
+        ) : (
+          <span
+            key={position}
+            title={`No note titled “${segment.link.title}”`}
+            className="inline-block whitespace-nowrap rounded-md border border-dashed border-line px-1 font-mono text-[11px] leading-[1.35] text-faint"
+          >
+            {segment.link.label}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+function OutboundLinks({ markdown, notes, onOpenNote }: { markdown: string; notes: Note[]; onOpenNote: (id: string) => void }) {
+  const index = wikiLinkIndex(notes);
+  const seen = new Set<string>();
+  const resolved: { href: string; label: string; noteId: string }[] = [];
+  for (const segment of linkifyWiki(markdown, index)) {
+    if ("text" in segment || !segment.link.noteId) continue;
+    if (seen.has(segment.link.noteId)) continue;
+    seen.add(segment.link.noteId);
+    resolved.push({ href: segment.link.href, label: segment.link.title, noteId: segment.link.noteId });
+  }
+  if (resolved.length === 0) return null;
+  return (
+    <div className="mt-6 border-t border-line pt-3">
+      <p className="eyebrow mb-2">Linked notes</p>
+      <div className="flex flex-wrap gap-1.5">
+        {resolved.slice(0, 12).map((link) => (
+          <a
+            key={link.noteId}
+            href={link.href}
+            onClick={(event) => {
+              event.preventDefault();
+              onOpenNote(link.noteId);
+            }}
+            className="rounded-md border border-line bg-raised px-2 py-1 text-[11px] text-muted transition-colors hover:border-accent/40 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+          >
+            {link.label}
+          </a>
+        ))}
+      </div>
+    </div>
+  );
 }

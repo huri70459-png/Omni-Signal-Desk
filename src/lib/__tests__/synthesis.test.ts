@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   DAY,
+  MAX_ACTIVE_PER_DAY,
+  MAX_NEW_PER_DAY,
   REVIEW_INTERVALS,
   advanceReview,
   askBrain,
@@ -129,10 +131,31 @@ describe("review schedule", () => {
     ];
     const existing: ReviewState = { known: { step: 2, due: NOW + 5 * DAY, reviews: 1 } };
     const seeded = seedReview(notes, existing, NOW);
-    expect(seeded.old).toEqual({ step: 0, due: NOW - DAY, reviews: 0 });
+    expect(seeded.old).toMatchObject({ step: 0, due: NOW - DAY, reviews: 0, seededAt: NOW });
     expect(seeded.inbox).toBeUndefined();
     expect(seeded.archived).toBeUndefined();
     expect(seeded.known).toBe(existing.known);
+  });
+
+  it("paces new cards: eight on the first open, eight more the next day", () => {
+    const notes = Array.from({ length: 31 }, (_, index) =>
+      note({ id: `n${index}`, title: `Note ${index}`, updated: "Today, 09:00" }),
+    );
+    const first = seedReview(notes, {}, NOW);
+    expect(Object.keys(first)).toHaveLength(MAX_NEW_PER_DAY);
+    expect(seedReview(notes, first, NOW + 3_600_000)).toBe(first);
+    const nextDay = seedReview(notes, first, NOW + DAY);
+    expect(Object.keys(nextDay)).toHaveLength(MAX_NEW_PER_DAY * 2);
+  });
+
+  it("hands at most 20 cards a day, oldest first", () => {
+    const notes = Array.from({ length: 25 }, (_, index) => note({ id: `n${index}`, title: `Note ${index}` }));
+    const queue: ReviewState = Object.fromEntries(
+      notes.map((entry, index) => [entry.id, { step: 0, due: NOW - (notes.length - index) * DAY, reviews: 0 }]),
+    );
+    const due = dueReviews(queue, notes, NOW);
+    expect(due).toHaveLength(MAX_ACTIVE_PER_DAY);
+    expect(due[0]?.note.id).toBe("n0");
   });
 
   it("summarises what is due and what was reviewed today", () => {

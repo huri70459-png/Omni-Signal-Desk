@@ -37,6 +37,9 @@
   --gutter: 24px;
 }
 
+/* Component classes live in the components layer so a utility class on the
+   element always wins, without needing !important at every call site. */
+@layer components {
 * {
   box-sizing: border-box;
 }
@@ -589,7 +592,7 @@ select.field {
     bottom: 64px;
     max-height: 54vh;
     overflow-y: auto;
-    transform: translateY(12px);
+    transform: translateY(calc(100% + 88px));
     opacity: 0;
     pointer-events: none;
     transition: transform 0.18s ease, opacity 0.18s ease;
@@ -1504,6 +1507,10 @@ body.mem-resizing .mem-main {
 }
 
 @media (max-width: 1023px) {
+  .mem-shell:not([data-mobile-panel="none"]) .mem-main {
+    visibility: hidden;
+  }
+
   .mem-rail,
   .mem-dock {
     position: fixed;
@@ -1568,4 +1575,15 @@ body.mem-resizing .mem-main {
   .graph-drawer-open .graph-canvas text {
     visibility: hidden;
   }
+}
+
+@media (max-width: 1023px) {
+  html[data-deck="open"] .mobile-bar {
+    visibility: hidden;
+  }
+}
+
+html[data-deck="open"] #root {
+  visibility: hidden;
+}
 }

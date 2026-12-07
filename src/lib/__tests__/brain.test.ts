@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildIndex,
   createCapturedNote,
+  loadBrain,
   mergeNotes,
   noteText,
   suggestLinks,
@@ -81,6 +82,32 @@ describe("suggestLinks", () => {
   it("explains the overlap in the reason", () => {
     const top = suggestLinks(target, pool)[0];
     expect(top?.reason).toMatch(/Shares/);
+  });
+});
+
+describe("loadBrain skeleton floor", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("paints at 300 ms, not the old 550 ms", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(new Response(JSON.stringify({ notes: [] }), { status: 200 })),
+    );
+    let settled = false;
+    const pending = loadBrain().then((data) => {
+      settled = true;
+      return data;
+    });
+    await vi.advanceTimersByTimeAsync(299);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const data = await pending;
+    expect(settled).toBe(true);
+    expect(data.notes).toEqual([]);
   });
 });
 

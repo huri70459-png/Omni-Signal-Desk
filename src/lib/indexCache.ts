@@ -3,9 +3,12 @@ import type { IndexedChunk, SearchIndex } from "./search";
 /**
  * Persisted index cache. Fingerprints decide reuse, so a reload after editing
  * one note re-chunks and re-embeds only that note.
+ *
+ * Version 2 stores the precomputed graph statistics with the chunks; a version
+ * 1 payload is discarded rather than hydrated without them.
  */
 
-export const INDEX_CACHE_KEY = "signal-desk.search.index.v1";
+export const INDEX_CACHE_KEY = "cortex.search.index.v2";
 
 type StoredChunk = {
   id: string;
@@ -19,15 +22,16 @@ type StoredChunk = {
 };
 
 export type StoredIndex = {
-  version: 1;
+  version: 2;
   builtAt: number;
   noteFingerprints: Record<string, string>;
   chunks: StoredChunk[];
+  stats: { inbound: [string, number][]; maxInbound: number; maxDegree: number };
 };
 
 export function serialiseIndex(index: SearchIndex): StoredIndex {
   return {
-    version: 1,
+    version: 2,
     builtAt: index.builtAt,
     noteFingerprints: Object.fromEntries(index.noteFingerprints),
     chunks: index.chunks.map((chunk) => ({
@@ -40,11 +44,16 @@ export function serialiseIndex(index: SearchIndex): StoredIndex {
       vector: [...chunk.vector],
       fingerprint: chunk.fingerprint,
     })),
+    stats: {
+      inbound: [...index.stats.inbound.entries()],
+      maxInbound: index.stats.maxInbound,
+      maxDegree: index.stats.maxDegree,
+    },
   };
 }
 
 export function hydrateIndex(stored: StoredIndex | null): SearchIndex | null {
-  if (!stored || stored.version !== 1 || !Array.isArray(stored.chunks)) return null;
+  if (!stored || stored.version !== 2 || !Array.isArray(stored.chunks) || !stored.stats) return null;
   const chunks: IndexedChunk[] = stored.chunks.map((chunk) => ({
     id: chunk.id,
     noteId: chunk.noteId,
@@ -70,6 +79,11 @@ export function hydrateIndex(stored: StoredIndex | null): SearchIndex | null {
     df,
     avgLength,
     noteFingerprints: new Map(Object.entries(stored.noteFingerprints ?? {})),
+    stats: {
+      inbound: new Map(stored.stats.inbound ?? []),
+      maxInbound: stored.stats.maxInbound ?? 1,
+      maxDegree: stored.stats.maxDegree ?? 1,
+    },
     builtAt: stored.builtAt,
     incremental: { reused: 0, rebuilt: 0 },
   };

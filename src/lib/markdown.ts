@@ -1,4 +1,19 @@
+import { isoStamp, readStamp } from "./migrate";
 import { NOTE_TYPES, type Note, type NoteType } from "./types";
+
+function pickTarget(matches: Set<string>, fromPath: string, notes: Note[]): { id?: string; ambiguous?: boolean } {
+  const candidates = notes.filter((note) => matches.has(note.id));
+  if (candidates.length === 1) return { id: candidates[0].id };
+  const directory = fromPath.includes("/") ? fromPath.slice(0, fromPath.lastIndexOf("/")) : "";
+  const sameDirectory = candidates.filter((note) =>
+    (note.path.includes("/") ? note.path.slice(0, note.path.lastIndexOf("/")) : "") === directory,
+  );
+  const pool = sameDirectory.length > 0 ? sameDirectory : candidates;
+  const depth = Math.min(...pool.map((note) => note.path.split("/").length));
+  const shortest = pool.filter((note) => note.path.split("/").length === depth);
+  if (shortest.length === 1) return { id: shortest[0].id };
+  return { ambiguous: true };
+}
 
 const MD_EXT = /\.(md|markdown)$/i;
 const TYPE_VALUES = new Set<string>(NOTE_TYPES.map((type) => type.id));
@@ -128,9 +143,12 @@ export function parseMarkdown(path: string, text: string, lastModified: number, 
 
   const meta: Record<string, string> = {};
   for (const [key, value] of Object.entries(data)) {
-    if (["title", "type", "summary", "inbox"].includes(key) || !value) continue;
+    if (["title", "type", "summary", "inbox", "generated", "updated", "created"].includes(key) || !value) continue;
     meta[key] = value;
   }
+  const generated = String(data.generated ?? "").toLowerCase() === "true";
+  // A relative stamp on disk is read once, here; from then on the note carries epoch ms.
+  const updatedAt = readStamp(data.updated, now) ?? lastModified;
 
   return {
     id: slugify(path),
@@ -138,10 +156,13 @@ export function parseMarkdown(path: string, text: string, lastModified: number, 
     type,
     summary,
     path,
-    updated: formatUpdated(lastModified, now),
+    updated: formatUpdated(updatedAt, now),
+    updatedAt,
     links: [],
     body: paragraphs,
+    raw: text,
     ...(inbox ? { inbox: true } : {}),
+    ...(generated ? { generated: true } : {}),
     ...(Object.keys(meta).length > 0 ? { meta } : {}),
   };
 }
@@ -162,6 +183,10 @@ export function importMarkdownFiles(files: RawFile[], now = Date.now()): ImportR
     }
     try {
       const note = parseMarkdown(file.path, file.text, file.lastModified, now);
+      if (note.generated) {
+        issues.push({ path: file.path, message: "Generated wiki page — not imported as a note." });
+        continue;
+      }
       let id = note.id;
       let suffix = 2;
       while (usedIds.has(id)) id = `${note.id}-${suffix++}`;
@@ -172,22 +197,30 @@ export function importMarkdownFiles(files: RawFile[], now = Date.now()): ImportR
     }
   }
 
-  const lookup = new Map<string, string>();
+  const lookup = new Map<string, Set<string>>();
+  const register = (key: string, id: string) => {
+    const entry = lookup.get(key) ?? new Set<string>();
+    entry.add(id);
+    lookup.set(key, entry);
+  };
   for (const { note } of draft) {
-    lookup.set(note.title.toLowerCase(), note.id);
-    lookup.set(basename(note.path).replace(MD_EXT, "").toLowerCase(), note.id);
+    register(note.title.toLowerCase(), note.id);
+    register(basename(note.path).replace(MD_EXT, "").toLowerCase(), note.id);
   }
 
   const unresolved: { from: string; target: string }[] = [];
+  const draftNotes = draft.map((entry) => entry.note);
   for (const { note, targets } of draft) {
     const links: string[] = [];
     for (const target of targets) {
-      const id = lookup.get(target.toLowerCase());
-      if (!id) {
+      const matches = lookup.get(target.toLowerCase());
+      if (!matches || matches.size === 0) {
         unresolved.push({ from: note.path, target });
-      } else if (id !== note.id && !links.includes(id)) {
-        links.push(id);
+        continue;
       }
+      const pick = pickTarget(matches, note.path, draftNotes);
+      if (pick.ambiguous) note.ambiguous = true;
+      if (pick.id && pick.id !== note.id && !links.includes(pick.id)) links.push(pick.id);
     }
     note.links = links;
   }
@@ -208,21 +241,31 @@ export function parseAgainstVault(
   now = Date.now(),
 ): Note {
   const note = parseMarkdown(path, text, lastModified, now);
-  const lookup = new Map<string, string>();
+  const lookup = new Map<string, Set<string>>();
+  const register = (key: string, id: string) => {
+    const entry = lookup.get(key) ?? new Set<string>();
+    entry.add(id);
+    lookup.set(key, entry);
+  };
   for (const candidate of notes) {
-    lookup.set(candidate.title.toLowerCase(), candidate.id);
-    lookup.set(basename(candidate.path).replace(MD_EXT, "").toLowerCase(), candidate.id);
+    register(candidate.title.toLowerCase(), candidate.id);
+    register(basename(candidate.path).replace(MD_EXT, "").toLowerCase(), candidate.id);
   }
   const links: string[] = [];
   for (const target of wikiTargets(text)) {
-    const id = lookup.get(target.toLowerCase());
-    if (id && id !== note.id && !links.includes(id)) links.push(id);
+    const matches = lookup.get(target.toLowerCase());
+    if (!matches || matches.size === 0) continue;
+    const pick = pickTarget(matches, path, notes);
+    if (pick.ambiguous) note.ambiguous = true;
+    if (pick.id && pick.id !== note.id && !links.includes(pick.id)) links.push(pick.id);
   }
   return { ...note, links };
 }
 
-export function serialiseNote(note: Note, all: Note[]): string {  const byId = new Map(all.map((entry) => [entry.id, entry]));
+export function serialiseNote(note: Note, all: Note[]): string {
+  const byId = new Map(all.map((entry) => [entry.id, entry]));
   const frontmatter = ["---", `title: ${note.title.replace(/\s+/g, " ").trim()}`, `type: ${note.type}`];
+  frontmatter.push(`updated: ${isoStamp(note)}`);
   for (const [key, value] of Object.entries(note.meta ?? {})) {
     frontmatter.push(`${key}: ${value.replace(/\s+/g, " ").trim()}`);
   }

@@ -13,11 +13,12 @@ import {
   Wrench,
   type LucideIcon,
 } from "lucide-react";
+import { ellipsizeLabel, measureLabel } from "../../lib/measure";
 import {
+  buildSceneModel,
   depthSet,
   fitTransform,
   heatColor,
-  layout2d,
   truncate,
   type ForceSettings,
   type GraphModel,
@@ -102,9 +103,14 @@ export function GraphCanvas2D({
   const [hovered, setHovered] = useState<string | null>(null);
   const [phase, setPhase] = useState(0);
 
-  const base = useMemo(
-    () => layout2d(model, size.width, size.height, forces),
+  const scene = useMemo(
+    () =>
+      buildSceneModel(model, { width: size.width, height: size.height, forces, project3d: false, labelMax: 120 }),
     [model, size.width, size.height, forces],
+  );
+  const base = useMemo(
+    () => new Map<string, Position>(scene.nodes.map((node) => [node.id, { x: node.x, y: node.y }])),
+    [scene],
   );
   const [positions, setPositions] = useState<Map<string, Position>>(base);
 
@@ -224,6 +230,21 @@ export function GraphCanvas2D({
     return false;
   };
 
+  const labelCache = useRef(new Map<string, string>()).current;
+  const labelFont = (id: string) =>
+    id === selectedId || id === hovered || pathSet.has(id)
+      ? '600 12px "Inter Variable", Inter, system-ui, sans-serif'
+      : '500 10.5px "Inter Variable", Inter, system-ui, sans-serif';
+
+  const labelText = useMemo(() => {
+    const fitted = new Map<string, string>();
+    for (const node of visibleNodes) {
+      fitted.set(node.id, ellipsizeLabel(node.note.title, 168, labelFont(node.id), labelCache));
+    }
+    return fitted;
+    // labelFont reads selectedId/hovered/pathSet, listed below.
+  }, [visibleNodes, selectedId, hovered, pathSet, labelCache]);
+
   const labelPlacement = useMemo(() => {
     const placed = new Map<string, LabelPlacement>();
     const boxes: { x: number; y: number; w: number; h: number }[] = visibleNodes.map((node) => ({
@@ -257,8 +278,9 @@ export function GraphCanvas2D({
         if (node.degree < threshold) continue;
         if (isDimmed(node.id)) continue;
       }
-      const label = truncate(node.note.title, 24);
-      const width = Math.min(210, label.length * 6.2 + 8);
+      const label = labelText.get(node.id) ?? truncate(node.note.title, 24);
+      const measured = measureLabel(label, labelFont(node.id));
+      const width = Math.min(210, (measured || label.length * 6.2) + 8);
       const below = { x: node.x - width / 2, y: node.y + node.r + 3, w: width, h: 15 };
       const above = { x: node.x - width / 2, y: node.y - node.r - 18, w: width, h: 15 };
       let chosen: LabelPlacement | null = null;
@@ -553,7 +575,7 @@ export function GraphCanvas2D({
                     y={placement === "above" ? -(node.r + 6) : node.r + 15}
                     textAnchor="middle"
                   >
-                    {truncate(node.note.title, 24)}
+                    {labelText.get(node.id) ?? truncate(node.note.title, 24)}
                   </text>
                 ) : null}
               </g>

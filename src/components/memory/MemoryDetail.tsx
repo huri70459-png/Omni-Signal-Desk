@@ -38,7 +38,7 @@ export function MemoryDetail({
 }: MemoryProps) {
   const paragraphs = memory.note.body.filter(Boolean);
   return (
-    <article className="mem-scroll h-full min-h-0 overflow-y-auto">
+    <article tabIndex={0} aria-label="Memory detail" className="mem-scroll h-full min-h-0 overflow-y-auto">
       <div className="px-5 py-5 sm:px-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
@@ -255,7 +255,7 @@ type EntityProps = {
 
 export function EntityDetail({ entity, memories, anchors, onOpenGraph, onSelectMemory }: EntityProps) {
   return (
-    <article className="mem-scroll h-full min-h-0 overflow-y-auto">
+    <article tabIndex={0} aria-label="Entity detail" className="mem-scroll h-full min-h-0 overflow-y-auto">
       <div className="px-5 py-5 sm:px-6">
         <div className="flex items-start gap-3">
           <span

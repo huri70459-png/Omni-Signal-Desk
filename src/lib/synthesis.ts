@@ -1,4 +1,6 @@
-import { noteText, tokenize } from "./brain";
+import { tokenize } from "./text";
+import { buildSearchIndex, searchIndexed, type SearchIndex } from "./search";
+import { ageMs } from "./time";
 import type {
   AskResult,
   DueReview,
@@ -9,56 +11,24 @@ import type {
   ReviewVerdict,
   Thread,
 } from "./types";
+import { STORE_KEYS } from "./store";
 
 export const DAY = 86_400_000;
 export const REVIEW_INTERVALS = [1, 3, 7, 14, 30, 60];
+
+/** A first open hands you a short queue, not the whole vault: at most 8 new cards a day. */
+export const MAX_NEW_PER_DAY = 8;
+/** A day never asks for more than 20 cards, however far behind the schedule is. */
+export const MAX_ACTIVE_PER_DAY = 20;
 
 function inRotation(note: Note): boolean {
   return !note.inbox && !note.path.startsWith("archive/");
 }
 
-const THREAD_KEY = "signal-desk.threads.v1";
-const REVIEW_KEY = "signal-desk.review.v1";
+const THREAD_KEY = STORE_KEYS.threads;
+const REVIEW_KEY = STORE_KEYS.review;
 
 /* ---------- time ---------- */
-
-function clockOffset(text: string, now: number): number | null {
-  const match = text.match(/(\d{1,2}):(\d{2})/);
-  if (!match) return null;
-  const stamp = new Date(now);
-  stamp.setHours(Number(match[1]), Number(match[2]), 0, 0);
-  return Math.max(0, Math.min(now, now - stamp.getTime()));
-}
-
-export function noteAgeMs(updated: string, now = Date.now()): number {
-  const text = updated.trim().toLowerCase();
-  if (/^(just now|today)/.test(text)) return clockOffset(text, now) ?? 0;
-  if (/^yesterday/.test(text)) return DAY + (clockOffset(text, now) ?? 0);
-  const match = text.match(/^(\d+)\s*(mo|m|h|d|w|y)/);
-  if (!match) return DAY;
-  const value = Number(match[1]);
-  switch (match[2]) {
-    case "h":
-      return (value * 3_600_000);
-    case "d":
-      return value * DAY;
-    case "w":
-      return value * 7 * DAY;
-    case "mo":
-      return value * 30 * DAY;
-    case "y":
-      return value * 365 * DAY;
-    default:
-      return value * 60_000;
-  }
-}
-
-export function ageLabel(updated: string): string {
-  const text = updated.trim();
-  if (/^(just now|today)/i.test(text)) return "today";
-  if (/^yesterday/i.test(text)) return "yesterday";
-  return `${text} old`;
-}
 
 function daysUntil(ms: number, now: number): number {
   return Math.ceil((ms - now) / DAY);
@@ -74,10 +44,6 @@ export function relativeDue(ms: number, now = Date.now()): string {
 
 /* ---------- ask the brain ---------- */
 
-const TITLE_WEIGHT = 6;
-const SUMMARY_WEIGHT = 3;
-const BODY_WEIGHT = 1.5;
-const MIN_SCORE = 3;
 const PASSAGE_LIMIT = 4;
 
 function clip(text: string, max: number): string {
@@ -89,6 +55,7 @@ function clip(text: string, max: number): string {
 }
 
 function bestExcerpt(note: Note, terms: string[]): string {
+  const wanted = new Set(terms);
   const chunks = [note.summary, ...note.body];
   let best = chunks[0] ?? "";
   let bestHits = -1;
@@ -96,9 +63,8 @@ function bestExcerpt(note: Note, terms: string[]): string {
     for (const sentence of chunk.split(/(?<=[.!?])\s+/)) {
       const line = sentence.trim();
       if (!line) continue;
-      const lowered = line.toLowerCase();
       let hits = 0;
-      for (const term of terms) if (lowered.includes(term)) hits += 1;
+      for (const term of new Set(tokenize(line))) if (wanted.has(term)) hits += 1;
       if (hits > bestHits) {
         best = line;
         bestHits = hits;
@@ -108,7 +74,7 @@ function bestExcerpt(note: Note, terms: string[]): string {
   return clip(best, 230);
 }
 
-export function askBrain(question: string, notes: Note[]): AskResult {
+export function askBrain(question: string, notes: Note[], index?: SearchIndex): AskResult {
   const trimmed = question.trim();
   const terms = [...new Set(tokenize(trimmed))];
   if (terms.length === 0 || notes.length === 0) {
@@ -122,55 +88,31 @@ export function askBrain(question: string, notes: Note[]): AskResult {
     };
   }
 
-  const scored = notes.map((note) => {
-    const titleTokens = new Set(tokenize(note.title));
-    const summaryTokens = new Set(tokenize(note.summary));
-    const bodyTokens = new Set(tokenize(noteText(note)));
-    const hits: string[] = [];
-    let score = 0;
-    for (const term of terms) {
-      let termScore = 0;
-      if (titleTokens.has(term)) termScore += TITLE_WEIGHT;
-      if (summaryTokens.has(term)) termScore += SUMMARY_WEIGHT;
-      if (bodyTokens.has(term) && !titleTokens.has(term) && !summaryTokens.has(term)) termScore += BODY_WEIGHT;
-      if (termScore > 0) {
-        score += termScore;
-        hits.push(term);
-      }
-    }
-    if (note.inbox) score *= 0.6;
-    return { note, score, hits };
-  });
+  const graph = index ?? buildSearchIndex(notes);
+  const titleOrSummary = new Map(
+    notes.map((note) => [note.id, new Set([...tokenize(note.title), ...tokenize(note.summary)])]),
+  );
 
-  const ranked = scored.slice().sort((a, b) => b.score - a.score);
-  const strongest = ranked[0];
-  if (strongest && strongest.score > 0) {
-    for (const candidate of scored) {
-      if (candidate.note.id === strongest.note.id) continue;
-      if (strongest.note.links.includes(candidate.note.id) || candidate.note.links.includes(strongest.note.id)) {
-        candidate.score += 1.2;
-      }
-    }
-  }
-
-  const passages: Passage[] = scored
-    .filter((candidate) => candidate.score >= MIN_SCORE)
+  const passages: Passage[] = searchIndexed(graph, notes, trimmed, { limit: PASSAGE_LIMIT * 3 })
+    .filter((hit) => !hit.weak && hit.matched.length > 0)
+    .filter(
+      (hit) =>
+        hit.matched.length >= 2 ||
+        hit.matched.some((term) => titleOrSummary.get(hit.note.id)?.has(term)),
+    )
+    .map((hit) => {
+      const score = hit.note.inbox ? hit.score * 0.6 : hit.score;
+      return {
+        note: hit.note,
+        score: Math.round(score * 1000) / 10,
+        hits: hit.matched,
+      };
+    })
     .sort((a, b) => b.score - a.score || a.note.title.localeCompare(b.note.title))
     .slice(0, PASSAGE_LIMIT)
-    .map((candidate) => ({
-      note: candidate.note,
-      score: Math.round(candidate.score * 10) / 10,
-      hits: candidate.hits,
-      excerpt: bestExcerpt(candidate.note, terms),
-    }));
+    .map((passage) => ({ ...passage, excerpt: bestExcerpt(passage.note, terms) }));
 
-  const missing = terms.filter(
-    (term) =>
-      !notes.some((note) => {
-        const text = noteText(note).toLowerCase();
-        return text.includes(term);
-      }),
-  );
+  const missing = terms.filter((term) => !graph.df.has(term));
 
   const topLinked =
     passages.length > 1
@@ -281,6 +223,7 @@ export function readReview(): ReviewState {
       due: candidate.due,
       reviews: typeof candidate.reviews === "number" ? candidate.reviews : 0,
       ...(typeof candidate.lastReviewed === "number" ? { lastReviewed: candidate.lastReviewed } : {}),
+      ...(typeof candidate.seededAt === "number" ? { seededAt: candidate.seededAt } : {}),
     };
   }
   return clean;
@@ -292,18 +235,30 @@ export function writeReview(state: ReviewState) {
 
 export function seedReview(notes: Note[], state: ReviewState, now = Date.now()): ReviewState {
   const next: ReviewState = { ...state };
+  const today = startOfDay(now);
+  const seededToday = Object.values(next).filter((entry) => entry.seededAt !== undefined && startOfDay(entry.seededAt) === today).length;
+  let budget = MAX_NEW_PER_DAY - seededToday;
   let changed = false;
   for (const note of notes) {
+    if (budget <= 0) break;
     if (!inRotation(note) || next[note.id]) continue;
-    const touched = now - noteAgeMs(note.updated, now);
+    const touched = now - ageMs(note, now);
     next[note.id] = {
       step: 0,
       due: touched + REVIEW_INTERVALS[0] * DAY,
       reviews: 0,
+      seededAt: now,
     };
+    budget -= 1;
     changed = true;
   }
   return changed ? next : state;
+}
+
+function startOfDay(ms: number): number {
+  const date = new Date(ms);
+  date.setHours(0, 0, 0, 0);
+  return date.getTime();
 }
 
 export function dueReviews(state: ReviewState, notes: Note[], now = Date.now()): DueReview[] {
@@ -316,10 +271,10 @@ export function dueReviews(state: ReviewState, notes: Note[], now = Date.now()):
       note,
       entry,
       overdueDays: Math.max(0, Math.floor((now - entry.due) / DAY)),
-      ageDays: Math.floor(noteAgeMs(note.updated, now) / DAY),
+      ageDays: Math.floor(ageMs(note, now) / DAY),
     });
   }
-  return due.sort((a, b) => a.entry.due - b.entry.due || b.note.links.length - a.note.links.length);
+  return due.sort((a, b) => a.entry.due - b.entry.due || b.note.links.length - a.note.links.length).slice(0, MAX_ACTIVE_PER_DAY);
 }
 
 export function advanceReview(
@@ -371,7 +326,7 @@ export function reviewStats(state: ReviewState, notes: Note[], now = Date.now())
 
 export function reviewReason(entry: ReviewEntry, note: Note, now = Date.now()): string {
   if (entry.lastReviewed === undefined) {
-    const age = Math.floor(noteAgeMs(note.updated, now) / DAY);
+    const age = Math.floor(ageMs(note, now) / DAY);
     if (age <= 1) return "Written today — first pass";
     return `Untouched for ${age} days`;
   }

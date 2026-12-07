@@ -7,6 +7,7 @@ import {
   Link2,
   Plug,
   RefreshCw,
+  RotateCcw,
   Sparkles,
   X,
 } from "lucide-react";
@@ -20,6 +21,8 @@ import {
   proposalAge,
   readLedger,
   requestModelProposals,
+  revertProposal,
+  recordApplied,
   writeLedger,
   type Ledger,
   type LibrarianHealth,
@@ -53,6 +56,7 @@ import type { Note, NoteType } from "../../lib/types";
 type Props = {
   notes: Note[];
   dueCount: number;
+  reviewActive: number;
   onApplyNotes: (notes: Note[]) => void;
   onOpenNote: (id: string) => void;
   onToast: (kind: "success" | "info" | "error", title: string, detail?: string) => void;
@@ -62,7 +66,11 @@ type Baseline = { ndcgAt5: number; recallAt5: number };
 
 const KIND_LABEL: Record<Proposal["kind"], string> = {
   link: "Link",
-  merge: "Relate",
+  merge: "Merge",
+  split: "Split",
+  retire: "Retire",
+  rename: "Rename",
+  retag: "Retag",
   status: "Status",
   drift: "Drift",
 };
@@ -71,7 +79,14 @@ function pct(value: number): string {
   return `${Math.round(value * 100)}%`;
 }
 
-export function LibrarianView({ notes, dueCount, onApplyNotes, onOpenNote, onToast }: Props) {
+export function LibrarianView({
+  notes,
+  dueCount,
+  reviewActive,
+  onApplyNotes,
+  onOpenNote,
+  onToast,
+}: Props) {
   const index = useMemo(() => buildSearchIndex(notes, readIndexCache() ?? undefined), [notes]);
   useEffect(() => {
     writeIndexCache(index);
@@ -160,23 +175,23 @@ export function LibrarianView({ notes, dueCount, onApplyNotes, onOpenNote, onToa
       setReport(null);
       return;
     }
-    setReport(computeDrift(notes, goals, { dueCount }));
-  }, [notes, goals, dueCount]);
+    setReport(computeDrift(notes, goals, { dueCount, reviewActive }));
+  }, [notes, goals, dueCount, reviewActive]);
 
   useEffect(() => {
     if (!goals) return;
-    const next = mergeLedger(readLedger(), buildProposals(notes, goals, index));
+    const next = mergeLedger(readLedger(), buildProposals(notes, goals, index, Date.now(), { dueCount, reviewActive }));
     setLedger(next);
     writeLedger(next);
-  }, [goals, index, notes, dueCount]);
+  }, [goals, index, notes, dueCount, reviewActive]);
 
   const refresh = useCallback(() => {
     if (!goals) return;
-    const next = mergeLedger(ledger, buildProposalsSafe(notes, goals, index));
+    const next = mergeLedger(ledger, buildProposalsSafe(notes, goals, index, dueCount, reviewActive));
     setLedger(next);
     writeLedger(next);
     setLog(readQueryLog());
-  }, [goals, index, ledger, notes]);
+  }, [goals, index, ledger, notes, dueCount, reviewActive]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -199,12 +214,28 @@ export function LibrarianView({ notes, dueCount, onApplyNotes, onOpenNote, onToa
       }
       const result = applyProposal(proposal, notes);
       if (result.changed) onApplyNotes(result.notes);
-      const next = ledger.map((item) =>
-        item.id === proposal.id ? { ...item, state: "applied" as const, decidedAt: Date.now() } : item,
-      );
+      const next = recordApplied(ledger, proposal.id, result.undo);
       setLedger(next);
       writeLedger(next);
       onToast(result.changed ? "success" : "info", proposal.title, result.detail);
+    },
+    [ledger, notes, onApplyNotes, onToast],
+  );
+
+  const undo = useCallback(
+    (proposal: Proposal) => {
+      const result = revertProposal(proposal, notes);
+      if (!result.changed) {
+        onToast("info", "Undo refused", result.detail);
+        return;
+      }
+      onApplyNotes(result.notes);
+      const next = ledger.map((item) =>
+        item.id === proposal.id ? { ...item, state: "reverted" as const, decidedAt: Date.now() } : item,
+      );
+      setLedger(next);
+      writeLedger(next);
+      onToast("success", "Reverted", result.detail);
     },
     [ledger, notes, onApplyNotes, onToast],
   );
@@ -353,6 +384,7 @@ export function LibrarianView({ notes, dueCount, onApplyNotes, onOpenNote, onToa
                     </div>
                     <p className="mono mt-0.5 text-[9.5px] text-faint">
                       [[{hit.note.id}#{hit.chunk.heading.slice(0, 40)}]] · {hit.reason}
+                      {hit.weak ? <span className="ml-1 text-amber-300">· weak</span> : null}
                     </p>
                     <p className="mt-1 text-[11.5px] leading-[1.55] text-muted">{excerptOf(hit)}</p>
                   </li>
@@ -540,6 +572,25 @@ export function LibrarianView({ notes, dueCount, onApplyNotes, onOpenNote, onToa
                           </button>
                         ))}
                       </div>
+                      {proposal.cites && proposal.cites.length > 0 ? (
+                        <ul className="mt-2 space-y-1" aria-label="Verified citations">
+                          {proposal.cites.slice(0, 3).map((cite) => (
+                            <li
+                              key={`${cite.noteId}:${cite.quote}`}
+                              className="border-l border-accent/35 pl-2 text-[11px] leading-[1.5]"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => onOpenNote(cite.noteId)}
+                                className="mono text-[9.5px] uppercase tracking-[0.08em] text-accent hover:underline"
+                              >
+                                {cite.noteId}
+                              </button>
+                              <span className="block text-faint">“{cite.quote.slice(0, 140)}”</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="mono text-[11px] text-accent">{pct(proposal.confidence)}</p>
@@ -559,6 +610,14 @@ export function LibrarianView({ notes, dueCount, onApplyNotes, onOpenNote, onToa
                         <X className="h-3 w-3" />
                         Reject
                       </button>
+                    </div>
+                  ) : proposal.state === "applied" && proposal.undo ? (
+                    <div className="mt-2.5 flex items-center gap-2">
+                      <button type="button" className="btn btn-quiet btn-sm" onClick={() => undo(proposal)}>
+                        <RotateCcw className="h-3 w-3" />
+                        Undo
+                      </button>
+                      <span className="mono text-[9.5px] uppercase tracking-[0.08em] text-faint">applied</span>
                     </div>
                   ) : (
                     <p className="mono mt-2 text-[9.5px] uppercase tracking-[0.08em] text-faint">
@@ -673,6 +732,12 @@ export function LibrarianView({ notes, dueCount, onApplyNotes, onOpenNote, onToa
   );
 }
 
-function buildProposalsSafe(notes: Note[], goals: GoalSet, index: SearchIndex) {
-  return buildProposals(notes, goals, index);
+function buildProposalsSafe(
+  notes: Note[],
+  goals: GoalSet,
+  index: SearchIndex,
+  dueCount: number,
+  reviewActive: number,
+) {
+  return buildProposals(notes, goals, index, Date.now(), { dueCount, reviewActive });
 }

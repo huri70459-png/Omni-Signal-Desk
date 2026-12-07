@@ -1,0 +1,311 @@
+{
+  "note": "Recorded from the hashed-vector retriever. The eval test fails when any query drops more than 0.01 below these numbers.",
+  "recordedAt": "2026-12-06",
+  "overall": {
+    "ndcgAt5": 0.9558,
+    "recallAt5": 0.9333,
+    "recallAt10": 0.9444
+  },
+  "perQuery": {
+    "why markdown instead of a database": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "apex hvac retainer price": {
+      "ndcgAt5": 0.924,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "northwind scope and kickoff": {
+      "ndcgAt5": 0.8452,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "what is link density": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "spaced recall review schedule": {
+      "ndcgAt5": 0.9177,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "inbox triage routine": {
+      "ndcgAt5": 0.7864,
+      "recallAt5": 0.6667,
+      "recallAt10": 1
+    },
+    "apex reviews unanswered scheduling windows": {
+      "ndcgAt5": 0.922,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "november review metrics response time": {
+      "ndcgAt5": 0.9828,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "offer ladder audit setup retainer": {
+      "ndcgAt5": 0.9721,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "why links beat tags": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "local first offline vault": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "newsletter argument receipts": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "youtube channel views": {
+      "ndcgAt5": 0.9173,
+      "recallAt5": 0.5,
+      "recallAt10": 0.5
+    },
+    "signal desk launch positioning": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "source capture url highlights": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "weekly review orphans stale decisions": {
+      "ndcgAt5": 0.8828,
+      "recallAt5": 0.6667,
+      "recallAt10": 0.6667
+    },
+    "skill suite workflows": {
+      "ndcgAt5": 0.9173,
+      "recallAt5": 0.5,
+      "recallAt10": 0.5
+    },
+    "reputation builder ninety day scorecard": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "router load order folders": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "what makes a note done": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "pricing trial tier retired": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "argument map claim objection": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "graph accidental hubs clutter": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "apex intake call dwayne scorecard": {
+      "ndcgAt5": 0.9721,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "how many links should a note have": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "readwise frontmatter author": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "video walkthrough graph triage": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "monthly report client": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "scope decisions slack northwind": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "second brain folders and markdown": {
+      "ndcgAt5": 0.922,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "कृत्रिम बुद्धिमत्ता क्या है": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "café résumé": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "AGI robot": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "second brain graph view": {
+      "ndcgAt5": 0.9737,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "stale decisions weekly": {
+      "ndcgAt5": 0.9173,
+      "recallAt5": 0.5,
+      "recallAt10": 0.5
+    },
+    "client folders per client": {
+      "ndcgAt5": 0.8179,
+      "recallAt5": 0.6667,
+      "recallAt10": 1
+    },
+    "setup price retainers monthly": {
+      "ndcgAt5": 0.858,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "review response templates": {
+      "ndcgAt5": 0.9721,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "fourteen workflows": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "long form build videos": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "claim evidence linked note": {
+      "ndcgAt5": 0.8452,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "spaced repetetion intervals": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "dwayne arrival windows": {
+      "ndcgAt5": 0.9508,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "markdown portable diffable": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "offline sync backup": {
+      "ndcgAt5": 0.9173,
+      "recallAt5": 0.5,
+      "recallAt10": 0.5
+    },
+    "hub clutter layout": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "objection strongest counterargument": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "brain dump capture source": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "frontmatter highlights author": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "when is a note finished": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "apex": {
+      "ndcgAt5": 0.8288,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "review": {
+      "ndcgAt5": 0.9173,
+      "recallAt5": 0.5,
+      "recallAt10": 0.5
+    },
+    "northwind": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "triage twice a day": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "ninety day scorecard local services": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "launch post positioning command center": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "scope creep northwind deliverables": {
+      "ndcgAt5": 0.9558,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "spaced repetition intervals": {
+      "ndcgAt5": 0.7872,
+      "recallAt5": 0.5,
+      "recallAt10": 0.5
+    },
+    "folders schema router skills": {
+      "ndcgAt5": 0.6443,
+      "recallAt5": 1,
+      "recallAt10": 1
+    },
+    "newsletter receipts pitch": {
+      "ndcgAt5": 1,
+      "recallAt5": 1,
+      "recallAt10": 1
+    }
+  }
+}

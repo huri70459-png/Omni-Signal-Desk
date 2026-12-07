@@ -1,5 +1,5 @@
-import { noteText, tokenize } from "./brain";
-import { parseRelative } from "./memory";
+import { noteText, tokenize } from "./text";
+import { updatedAt } from "./time";
 import type { Note } from "./types";
 
 /**
@@ -46,6 +46,9 @@ export type DriftContributor = {
 export type DriftReport = {
   score: number;
   band: "on-goal" | "drifting" | "off-goal";
+  /** "no-data" means the review schedule is empty, so no score would be honest. */
+  state: "ok" | "no-data";
+  dueCount: number;
   contributors: DriftContributor[];
   goals: GoalProgress[];
   noteCount: number;
@@ -148,9 +151,9 @@ export function goalProgress(notes: Note[], goals: GoalSet, now = Date.now()): G
   return goals.goals.map((goal) => {
     const matched = active.filter((note) => matchesGoal(note, goal));
     const recent = matched.filter(
-      (note) => now - parseRelative(note.updated, now) <= 30 * 86_400_000,
+      (note) => now - updatedAt(note, now) <= 30 * 86_400_000,
     );
-    const ages = matched.map((note) => (now - parseRelative(note.updated, now)) / 86_400_000);
+    const ages = matched.map((note) => (now - updatedAt(note, now)) / 86_400_000);
     return {
       goal,
       noteIds: matched.map((note) => note.id),
@@ -162,16 +165,16 @@ export function goalProgress(notes: Note[], goals: GoalSet, now = Date.now()): G
   });
 }
 
-export type DriftOptions = { dueCount?: number; now?: number };
+export type DriftOptions = { dueCount?: number; reviewActive?: number; now?: number };
 
 export function computeDrift(notes: Note[], goals: GoalSet, options: DriftOptions = {}): DriftReport {
   const now = options.now ?? Date.now();
-  const dueCount = options.dueCount ?? 0;
+  const dueCount = Math.max(0, Math.round(options.dueCount ?? 0));
   const active = notes.filter((note) => !note.path.startsWith("archive/"));
   const contributors: DriftContributor[] = [];
 
   const inbox = active.filter((note) => note.inbox);
-  const staleInbox = inbox.filter((note) => now - parseRelative(note.updated, now) > 7 * 86_400_000);
+  const staleInbox = inbox.filter((note) => now - updatedAt(note, now) > 7 * 86_400_000);
   if (inbox.length > 0) {
     contributors.push({
       id: "inbox-backlog",
@@ -202,7 +205,7 @@ export function computeDrift(notes: Note[], goals: GoalSet, options: DriftOption
   const offGoal = goalsGrowth
     ? active.filter((note) => {
         if (note.inbox || note.type === "router" || note.type === "skill") return false;
-        if (now - parseRelative(note.updated, now) > 45 * 86_400_000) return false;
+        if (now - updatedAt(note, now) > 45 * 86_400_000) return false;
         return !goals.goals.some((goal) => matchesGoal(note, goal));
       })
     : [];
@@ -221,7 +224,7 @@ export function computeDrift(notes: Note[], goals: GoalSet, options: DriftOption
     (note) =>
       note.type === "decision" &&
       note.links.length === 0 &&
-      now - parseRelative(note.updated, now) > 60 * 86_400_000,
+      now - updatedAt(note, now) > 60 * 86_400_000,
   );
   if (staleDecisions.length > 0) {
     contributors.push({
@@ -238,19 +241,22 @@ export function computeDrift(notes: Note[], goals: GoalSet, options: DriftOption
     contributors.push({
       id: "review-debt",
       label: "Review debt",
-      weight: Math.min(12, Math.round(dueCount * 1.5)),
+      weight: Math.min(24, dueCount * 1.5),
       detail: `${dueCount} notes are due for spaced recall. Recall debt turns strong notes into trivia.`,
       noteIds: [],
       suggestion: "Clear the review queue before capturing anything new.",
     });
   }
 
+  const measured = options.reviewActive === undefined ? "ok" : options.reviewActive > 0 ? "ok" : "no-data";
   const penalty = contributors.reduce((sum, item) => sum + item.weight, 0);
-  const score = Math.max(0, Math.min(100, 100 - penalty));
+  const score = measured === "no-data" ? 0 : Math.max(0, Math.min(100, 100 - penalty));
   return {
     score,
-    band: score >= 75 ? "on-goal" : score >= 45 ? "drifting" : "off-goal",
-    contributors: contributors.sort((a, b) => b.weight - a.weight),
+    band: measured === "no-data" ? "drifting" : score >= 75 ? "on-goal" : score >= 45 ? "drifting" : "off-goal",
+    state: measured,
+    dueCount,
+    contributors: measured === "no-data" ? [] : contributors.sort((a, b) => b.weight - a.weight),
     goals: goalProgress(active, goals, now),
     noteCount: notes.length,
     computedAt: now,
@@ -258,6 +264,9 @@ export function computeDrift(notes: Note[], goals: GoalSet, options: DriftOption
 }
 
 export function driftReason(report: DriftReport): string {
+  if (report.state === "no-data") {
+    return "No review schedule yet: open Review once and the drift score has something to measure.";
+  }
   if (report.contributors.length === 0) return "Every note is filed, linked and inside a goal.";
   const top = report.contributors[0];
   return `${top.label}: ${top.detail}`;

@@ -1,7 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { EmptyState, TypeDot } from "./ui";
 import { NOTE_TYPES, TYPE_COLOR, type Note, type NoteType } from "../lib/types";
+
+/** Rows rendered at once; the list grows as you scroll, so a 2 000-note vault never mounts 2 000 anchors. */
+const WINDOW_STEP = 150;
 
 type LibraryViewProps = {
   notes: Note[];
@@ -24,6 +27,7 @@ export function LibraryView({
 }: LibraryViewProps) {
   const [query, setQuery] = useState("");
   const [showFilters, setShowFilters] = useState(false);
+  const [windowSize, setWindowSize] = useState(WINDOW_STEP);
   const trimmed = query.trim().toLowerCase();
 
   const results = useMemo(() => {
@@ -36,6 +40,20 @@ export function LibraryView({
         .includes(trimmed);
     });
   }, [notes, filters, trimmed]);
+
+  useEffect(() => setWindowSize(WINDOW_STEP), [trimmed, filters, notes.length]);
+
+  useEffect(() => {
+    if (windowSize >= results.length) return;
+    const grow = () => {
+      const scrolled = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 600;
+      if (scrolled) setWindowSize((size) => Math.min(results.length, size + WINDOW_STEP));
+    };
+    window.addEventListener("scroll", grow, { passive: true });
+    return () => window.removeEventListener("scroll", grow);
+  }, [windowSize, results.length]);
+
+  const shown = results.slice(0, windowSize);
 
   return (
     <div className="pb-12">
@@ -167,13 +185,17 @@ export function LibraryView({
         </div>
       ) : (
         <ul className="panel mt-2 divide-y divide-line overflow-hidden" aria-label="Notes">
+          <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3.5 py-2 md:hidden">
+            <span className="eyebrow">Note</span>
+            <span className="eyebrow text-right">Updated</span>
+          </li>
           <li className="hidden grid-cols-[minmax(0,1fr)_110px_64px_88px] gap-3 px-4 py-2 md:grid">
             <span className="eyebrow">Note</span>
             <span className="eyebrow">Type</span>
             <span className="eyebrow text-right">Links</span>
             <span className="eyebrow text-right">Updated</span>
           </li>
-          {results.map((note) => {
+          {shown.map((note) => {
             const connections = degree.get(note.id) ?? 0;
             return (
               <li key={note.id}>
@@ -201,7 +223,7 @@ export function LibraryView({
                         ) : null}
                         <ArrowUpRight className="h-3 w-3 shrink-0 text-faint opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
                       </span>
-                      <span className="mt-0.5 block truncate text-[11.5px] text-muted">{note.summary}</span>
+                      <span className="mt-0.5 hidden truncate text-[11.5px] text-muted md:block">{note.summary}</span>
                     </span>
                   </span>
 
@@ -227,6 +249,20 @@ export function LibraryView({
               </li>
             );
           })}
+          {shown.length < results.length ? (
+            <li className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 md:px-4">
+              <span className="mono text-[10px] text-faint">
+                showing {shown.length} of {results.length}
+              </span>
+              <button
+                type="button"
+                className="btn btn-quiet btn-sm"
+                onClick={() => setWindowSize((size) => Math.min(results.length, size + WINDOW_STEP))}
+              >
+                Show {Math.min(WINDOW_STEP, results.length - shown.length)} more
+              </button>
+            </li>
+          ) : null}
         </ul>
       )}
     </div>

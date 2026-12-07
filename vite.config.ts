@@ -7,6 +7,9 @@ const librarian = {
     target: "http://127.0.0.1:4319",
     rewrite: (path: string) => path.replace(/^\/librarian/, ""),
   },
+  "/telemetry": {
+    target: "http://127.0.0.1:4319",
+  },
 };
 
 export default defineConfig({

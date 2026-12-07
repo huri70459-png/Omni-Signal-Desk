@@ -24,9 +24,11 @@ import { MemoryList } from "./MemoryList";
 import { EntityList } from "./EntityList";
 import { EntityDetail, MemoryDetail } from "./MemoryDetail";
 import { Timeline } from "./Timeline";
+import { KnowledgeGraphView } from "./KnowledgeGraphView";
 import { UtilityDock } from "./UtilityDock";
 import { EmptyState, Kbd } from "../ui";
 import { buildIndex } from "../../lib/brain";
+import { remapRecord } from "../../lib/migrate";
 import type { Note } from "../../lib/types";
 import type { StoredVault } from "../../lib/vault";
 import type { ToastTone } from "../Toasts";
@@ -52,6 +54,7 @@ import {
 type Props = {
   notes: Note[];
   vault: StoredVault | null;
+  remap?: Map<string, string>;
   tab: MemoryTab;
   onTab: (tab: MemoryTab) => void;
   onOpenNote: (id: string) => void;
@@ -71,6 +74,7 @@ const RIGHT_MAX = 460;
 export function MemoryWorkspace({
   notes,
   vault,
+  remap,
   tab,
   onTab,
   onOpenNote,
@@ -96,6 +100,15 @@ export function MemoryWorkspace({
   );
   const searchRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!remap || remap.size === 0) return;
+    setMemoryState((current) => {
+      const next = remapRecord(current, remap);
+      writeMemoryState(next);
+      return next;
+    });
+  }, [remap]);
 
   const index = useMemo(() => buildIndex(notes), [notes]);
   const baseEntities = useMemo(() => deriveEntities(notes), [notes]);
@@ -450,6 +463,10 @@ export function MemoryWorkspace({
       );
     }
 
+    if (tab === "graph") {
+      return <KnowledgeGraphView />;
+    }
+
     const listPane =
       tab === "memories" ? (
         <MemoryList
@@ -510,8 +527,9 @@ export function MemoryWorkspace({
   const dockStyle = { "--mem-w": `${prefs.rightWidth}px` } as CSSProperties;
 
   return (
-    <div className="mem-shell" data-density={prefs.density}>
+    <div className="mem-shell" data-density={prefs.density} data-mobile-panel={mobilePanel ?? "none"}>
       <aside
+        aria-label="Memory views rail"
         className="mem-rail"
         style={railStyle}
         data-open={prefs.leftOpen}
@@ -554,6 +572,9 @@ export function MemoryWorkspace({
           role="separator"
           aria-orientation="vertical"
           aria-label="Resize app rail"
+          aria-valuemin={LEFT_MIN}
+          aria-valuemax={LEFT_MAX}
+          aria-valuenow={prefs.leftWidth}
           tabIndex={0}
           onPointerDown={startResize("left")}
           onKeyDown={nudge("left")}
@@ -562,11 +583,12 @@ export function MemoryWorkspace({
 
       <div className="mem-main">
         <header className="mem-topbar">
+          <h1 className="sr-only">Cortex Memory</h1>
           <button
             type="button"
             className="icon-btn h-8 w-8 shrink-0"
             onClick={toggleLeft}
-            aria-label={compact ? "Open apps and views" : prefs.leftOpen ? "Hide app rail" : "Show app rail"}
+            aria-label="Open apps and views"
             aria-pressed={railOpen}
           >
             <PanelLeft className="h-4 w-4" aria-hidden="true" />
@@ -633,6 +655,7 @@ export function MemoryWorkspace({
                 { id: "memories", label: "Memories", count: visibleCount },
                 { id: "entities", label: "Entities", count: baseEntities.length },
                 { id: "timeline", label: "Timeline", count: null },
+                { id: "graph", label: "Graph", count: null },
               ] as const
             ).map((entry) => (
               <button
@@ -658,9 +681,9 @@ export function MemoryWorkspace({
           </span>
         </div>
 
-        <main className="mem-body" ref={bodyRef}>
+        <div className="mem-body" ref={bodyRef}>
           {body()}
-        </main>
+        </div>
       </div>
 
       {prefs.rightOpen && !compact ? (
@@ -669,6 +692,9 @@ export function MemoryWorkspace({
           role="separator"
           aria-orientation="vertical"
           aria-label="Resize utility panel"
+          aria-valuemin={RIGHT_MIN}
+          aria-valuemax={RIGHT_MAX}
+          aria-valuenow={prefs.rightWidth}
           tabIndex={0}
           onPointerDown={startResize("right")}
           onKeyDown={nudge("right")}
@@ -676,6 +702,7 @@ export function MemoryWorkspace({
       ) : null}
 
       <aside
+        aria-label="Files and details"
         className="mem-dock"
         style={dockStyle}
         data-open={prefs.rightOpen}

@@ -11,10 +11,12 @@ import {
   PenLine,
   Search,
   Sparkles,
+  Target,
 } from "lucide-react";
 import { Logo, Kbd } from "./ui";
 import type { Route } from "../lib/router";
 import type { Note } from "../lib/types";
+import type { DriftReport } from "../lib/goals";
 
 type SidebarProps = {
   route: Route;
@@ -23,6 +25,7 @@ type SidebarProps = {
   inboxCount: number;
   linkCount: number;
   dueCount: number;
+  drift?: DriftReport | null;
   vaultName?: string;
   onOpenVault: () => void;
   hubNote?: Note;
@@ -30,6 +33,7 @@ type SidebarProps = {
   onSearch: () => void;
   onCapture: () => void;
   onOpenDesk: () => void;
+  onDeck: () => void;
 };
 
 export function Sidebar({
@@ -39,6 +43,7 @@ export function Sidebar({
   inboxCount,
   linkCount,
   dueCount,
+  drift,
   vaultName,
   onOpenVault,
   hubNote,
@@ -46,6 +51,7 @@ export function Sidebar({
   onSearch,
   onCapture,
   onOpenDesk,
+  onDeck,
 }: SidebarProps) {
   const orphanCount = notes.filter((n) => n.links.length === 0 && !n.inbox).length;
 
@@ -61,7 +67,7 @@ export function Sidebar({
   ];
 
   return (
-    <aside className="hidden w-[252px] shrink-0 border-r border-line lg:flex lg:flex-col lg:sticky lg:top-0 lg:h-screen">
+    <aside aria-label="Workspace" className="hidden w-[252px] shrink-0 border-r border-line lg:flex lg:flex-col lg:sticky lg:top-0 lg:h-screen">
       <div className="flex items-center justify-between px-4 pt-5 pb-4">
         <a
           href="#/desk"
@@ -161,6 +167,20 @@ export function Sidebar({
               </li>
             );
           })}
+          <li>
+            <button
+              type="button"
+              data-deck-trigger
+              aria-label="Open CORTEX mission control"
+              onClick={onDeck}
+              className="group flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-[13px] text-muted transition-colors hover:bg-white/[0.04] hover:text-ink"
+            >
+              <Sparkles className="h-4 w-4 text-faint transition-colors group-hover:text-muted" aria-hidden="true" />
+              <span className="flex-1 text-left">
+                Mission control<span className="sr-only"> deck</span>
+              </span>
+            </button>
+          </li>
         </ul>
       </nav>
 
@@ -205,6 +225,33 @@ export function Sidebar({
               </span>
             </button>
           </li>
+          {drift ? (
+            <li>
+              <button
+                type="button"
+                onClick={() => navigate("#/librarian")}
+                className="flex w-full items-start gap-2 rounded-md px-1.5 py-1 text-left text-muted transition-colors hover:bg-white/[0.04] hover:text-ink"
+              >
+                <Target
+                  className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                    drift.band === "on-goal" ? "text-accent" : drift.band === "drifting" ? "text-amber" : "text-rose"
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>
+                  {drift.state === "no-data" ? (
+                    <>
+                      <span className="text-ink">Drift</span> · no review data
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-ink">Drift {drift.score}/100</span> · {drift.band.replace("-", " ")}
+                    </>
+                  )}
+                </span>
+              </button>
+            </li>
+          ) : null}
           {hubNote ? (
             <li>
               <button
@@ -256,9 +303,10 @@ type MobileBarProps = {
   dueCount: number;
   onSearch: () => void;
   onCapture: () => void;
+  onDeck: () => void;
 };
 
-export function MobileBar({ route, navigate, inboxCount, dueCount, onSearch, onCapture }: MobileBarProps) {
+export function MobileBar({ route, navigate, inboxCount, dueCount, onSearch, onCapture, onDeck }: MobileBarProps) {
   const items = [
     { id: "desk", label: "Desk", href: "#/desk" },
     { id: "graph", label: "Graph", href: "#/graph" },
@@ -281,7 +329,7 @@ export function MobileBar({ route, navigate, inboxCount, dueCount, onSearch, onC
               : "desk";
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-canvas/92 backdrop-blur-md lg:hidden">
+    <header className="mobile-bar sticky top-0 z-30 border-b border-line bg-canvas/92 backdrop-blur-md lg:hidden">
       <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2.5">
         <a
           href="#/desk"
@@ -330,6 +378,15 @@ export function MobileBar({ route, navigate, inboxCount, dueCount, onSearch, onC
             </a>
           );
         })}
+        <button
+          type="button"
+          data-deck-trigger
+          onClick={onDeck}
+          aria-label="Open CORTEX mission control"
+          className="flex-1 rounded-md py-1.5 text-center text-[12px] text-muted transition-colors hover:text-ink"
+        >
+          Deck<span className="sr-only">Mission control deck</span>
+        </button>
       </nav>
     </header>
   );

@@ -1,25 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FileQuestion } from "lucide-react";
 import { Sidebar, MobileBar } from "./components/Sidebar";
 import { Hero } from "./components/Hero";
 import { TriagePanel } from "./components/TriagePanel";
 import { GraphCanvas } from "./components/GraphCanvas";
-import { GraphWorkspace } from "./components/graph/GraphWorkspace";
-import { MemoryWorkspace } from "./components/memory/MemoryWorkspace";
 import { FilterRail } from "./components/Inspector";
 import { Inspector } from "./components/Inspector";
 import { LibraryView } from "./components/LibraryView";
 import { NoteView } from "./components/NoteView";
 import { CommandPalette } from "./components/CommandPalette";
 import { CaptureDialog } from "./components/CaptureDialog";
-import { RecallView } from "./components/RecallView";
-import { LibrarianView } from "./components/librarian/LibrarianView";
-import { WikiView } from "./components/librarian/WikiView";
 import { VaultDialog } from "./components/VaultDialog";
+import { CommandDeck } from "./components/CommandDeck";
+import { ApprovalDialog } from "./components/ApprovalDialog";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Toasts, type ToastData, type ToastTone } from "./components/Toasts";
 import { EmptyState, ErrorState, SkeletonDesk } from "./components/ui";
 import { useRoute } from "./lib/router";
 import { parseAgainstVault } from "./lib/markdown";
+import { appendLink, patchFrontmatter } from "./lib/patch";
+import { remapIds, remapList, remapRecord } from "./lib/migrate";
+import { onStorageError } from "./lib/store";
+import { computeDrift, loadGoals, type GoalSet } from "./lib/goals";
 import { clearStoredVault, readStoredVault, writeStoredVault, type StoredVault } from "./lib/vault";
 import {
   advanceReview,
@@ -44,6 +46,45 @@ import {
 } from "./lib/brain";
 import { NOTE_TYPES, type Note, type NoteType, type RecallTab, type ReviewState, type ReviewVerdict, type Thread } from "./lib/types";
 
+/** Route views load on first visit; the desk, library and note frames stay in the initial chunk. */
+const GraphWorkspace = lazy(() =>
+  import("./components/graph/GraphWorkspace").then((module) => ({ default: module.GraphWorkspace })),
+);
+const MemoryWorkspace = lazy(() =>
+  import("./components/memory/MemoryWorkspace").then((module) => ({ default: module.MemoryWorkspace })),
+);
+const RecallView = lazy(() =>
+  import("./components/RecallView").then((module) => ({ default: module.RecallView })),
+);
+const LibrarianView = lazy(() =>
+  import("./components/librarian/LibrarianView").then((module) => ({ default: module.LibrarianView })),
+);
+const WikiView = lazy(() =>
+  import("./components/librarian/WikiView").then((module) => ({ default: module.WikiView })),
+);
+
+function RouteFallback() {
+  return (
+    <div className="panel mx-auto mt-8 w-full max-w-[560px] p-5" aria-busy="true" aria-label="Loading the view">
+      <div className="skeleton h-4 w-32 rounded" />
+      <div className="mt-3 space-y-2">
+        <div className="skeleton h-3 w-full rounded" />
+        <div className="skeleton h-3 w-4/5 rounded" />
+        <div className="skeleton h-3 w-2/3 rounded" />
+      </div>
+    </div>
+  );
+}
+
+/** One broken route never takes the sidebar, palette or toasts down with it. */
+function RouteBoundary({ k, children }: { k: string; children: ReactNode }) {
+  return (
+    <ErrorBoundary resetKey={k} label="This view">
+      <Suspense fallback={<RouteFallback />}>{children}</Suspense>
+    </ErrorBoundary>
+  );
+}
+
 function revealDesk() {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   document
@@ -58,6 +99,7 @@ export default function App() {
   const [retryKey, setRetryKey] = useState(0);
 
   const [notes, setNotes] = useState<Note[]>([]);
+  const [goals, setGoals] = useState<GoalSet | null>(null);
   const [triageId, setTriageId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filters, setFilters] = useState<Set<NoteType>>(() => new Set(NOTE_TYPES.map((t) => t.id)));
@@ -70,8 +112,13 @@ export default function App() {
 
   const [threads, setThreads] = useState<Thread[]>(() => readThreads());
   const [review, setReviewState] = useState<ReviewState>(() => readReview());
+  const [renameMap, setRenameMap] = useState<Map<string, string>>(() => new Map());
   const [vault, setVault] = useState<StoredVault | null>(() => readStoredVault());
   const [vaultOpen, setVaultOpen] = useState(false);
+  const [deckOpen, setDeckOpen] = useState(false);
+  const [storageError, setStorageError] = useState<string | null>(null);
+
+  useEffect(() => onStorageError(setStorageError), []);
 
   useEffect(() => {
     writeThreads(threads);
@@ -132,16 +179,31 @@ export default function App() {
     setToasts((prev) => [...prev.slice(-2), toast]);
   }, []);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    loadGoals(controller.signal)
+      .then(setGoals)
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
   const persistNotes = useCallback(
     (updated: Note[]) => {
       if (vault) {
-        setVault({ ...vault, notes: updated });
-      } else {
-        writeStoredNotes(updated);
+        const next = { ...vault, notes: updated };
+        setVault(next);
+        if (writeStoredVault(next).ok) setStorageError(null);
+      } else if (writeStoredNotes(updated).ok) {
+        setStorageError(null);
       }
     },
     [vault],
   );
+
+  const retryStorage = useCallback(() => {
+    const result = vault ? writeStoredVault({ ...vault, notes }) : writeStoredNotes(notes);
+    if (result.ok) setStorageError(null);
+  }, [vault, notes]);
 
   const index = useMemo(() => buildIndex(notes), [notes]);
   const applyLibrarianNotes = useCallback(
@@ -182,6 +244,11 @@ export default function App() {
 
   const filteredNotes = useMemo(() => notes.filter((note) => filters.has(note.type)), [notes, filters]);
   const dueCount = useMemo(() => dueReviews(review, notes).length, [review, notes]);
+  const reviewActive = useMemo(() => Object.keys(review).length, [review]);
+  const drift = useMemo(
+    () => (goals ? computeDrift(notes, goals, { dueCount, reviewActive }) : null),
+    [goals, notes, dueCount, reviewActive],
+  );
 
   const selectedNote = selectedId ? index.byId.get(selectedId) ?? null : null;
   const selectedDegree = selectedId ? index.degree.get(selectedId) ?? 0 : 0;
@@ -235,17 +302,34 @@ export default function App() {
       const next = notes.find((note) => note.inbox && note.id !== noteId) ?? null;
       const updated = notes.map((note) => {
         if (note.id === noteId) {
+          let raw = note.raw;
+          if (typeof raw === "string" && raw !== "") {
+            for (const id of linkIds) {
+              const linked = notes.find((entry) => entry.id === id);
+              if (linked) raw = appendLink(raw, linked.title).text;
+            }
+            raw = patchFrontmatter(raw, "type", type).text;
+          }
           return {
             ...note,
             inbox: false,
             type,
             updated: "Just now",
             links: Array.from(new Set([...note.links, ...linkIds])),
-            path: note.path.replace(/^inbox\//, ""),
+            path: typeof note.raw === "string" && note.raw !== "" ? note.path : note.path.replace(/^inbox\//, ""),
+            ...(typeof raw === "string" ? { raw } : {}),
           };
         }
         if (linkIds.includes(note.id) && !note.links.includes(noteId)) {
-          return { ...note, links: [...note.links, noteId] };
+          const linkedRaw =
+            typeof note.raw === "string" && note.raw !== "" && target
+              ? appendLink(note.raw, target.title).text
+              : note.raw;
+          return {
+            ...note,
+            links: [...note.links, noteId],
+            ...(typeof linkedRaw === "string" ? { raw: linkedRaw } : {}),
+          };
         }
         return note;
       });
@@ -294,14 +378,19 @@ export default function App() {
   }, []);
 
   const importVault = useCallback((next: StoredVault) => {
+    const renamed = remapIds(notes, next.notes);
     setVault(next);
     setNotes(next.notes);
-    setReviewState((prev) => seedReview(next.notes, prev));
+    setRenameMap(renamed);
+    setReviewState((prev) => seedReview(next.notes, remapRecord(prev, renamed)));
+    if (renamed.size > 0) {
+      setThreads((prev) => prev.map((thread) => ({ ...thread, items: remapList(thread.items, renamed) })));
+    }
     setSelectedId(null);
     setFilters(new Set(NOTE_TYPES.map((type) => type.id)));
     setTriageId(next.notes.find((note) => note.inbox)?.id ?? null);
     setPhase("ready");
-  }, []);
+  }, [notes]);
 
   const markWritten = useCallback((written: { path: string; text: string; mtime: number }[]) => {
     setVault((prev) => {
@@ -312,7 +401,11 @@ export default function App() {
         baseline[entry.path] = entry.text;
         mtimes[entry.path] = entry.mtime;
       }
-      return { ...prev, baseline, mtimes };
+      const texts = new Map(written.map((entry) => [entry.path, entry.text]));
+      const vaultNotes = prev.notes.map((note) =>
+        texts.has(note.path) ? { ...note, raw: texts.get(note.path) as string } : note,
+      );
+      return { ...prev, baseline, mtimes, notes: vaultNotes };
     });
   }, []);
 
@@ -476,6 +569,7 @@ export default function App() {
   }
 
   const routeNote = route.name === "note" ? index.byId.get(route.id) ?? null : null;
+  const routeKey = route.name === "note" ? `note:${route.id}` : route.name;
 
   return (
     <div
@@ -491,6 +585,7 @@ export default function App() {
           inboxCount={inbox.length}
           linkCount={index.linkCount}
           dueCount={dueCount}
+          drift={drift}
           vaultName={vault?.name}
           onOpenVault={openVault}
           hubNote={topHubs[0]?.note}
@@ -498,10 +593,27 @@ export default function App() {
           onSearch={() => setPaletteOpen(true)}
           onCapture={() => setCaptureOpen(true)}
           onOpenDesk={openDesk}
+          onDeck={() => setDeckOpen(true)}
         />
       ) : null}
 
       <div className="min-w-0 flex-1">
+        {storageError ? (
+          <div
+            role="alert"
+            className="sticky top-0 z-40 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-400/40 bg-amber-500/15 px-4 py-2 text-sm text-amber-100"
+          >
+            <span className="font-medium">Changes are not being saved.</span>
+            <span className="min-w-0 flex-1 opacity-90">{storageError}</span>
+            <button
+              type="button"
+              onClick={retryStorage}
+              className="rounded-md border border-amber-300/50 px-2 py-0.5 text-xs font-medium hover:bg-amber-400/20"
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
         {route.name !== "graph" && route.name !== "memory" ? (
           <MobileBar
             route={route}
@@ -510,6 +622,7 @@ export default function App() {
             dueCount={dueCount}
             onSearch={() => setPaletteOpen(true)}
             onCapture={() => setCaptureOpen(true)}
+            onDeck={() => setDeckOpen(true)}
           />
         ) : null}
 
@@ -522,59 +635,71 @@ export default function App() {
           id="main"
         >
           {route.name === "graph" ? (
-            <GraphWorkspace
-              notes={notes}
-              filters={filters}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
-              onOpenNote={openNote}
-              onToggleType={toggleType}
-              onResetFilters={resetFilters}
-              onToast={pushToast}
-              onDesk={() => navigate("#/desk")}
-            />
+            <RouteBoundary k={routeKey}>
+              <GraphWorkspace
+                notes={notes}
+                filters={filters}
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+                onOpenNote={openNote}
+                onToggleType={toggleType}
+                onResetFilters={resetFilters}
+                onToast={pushToast}
+                onDesk={() => navigate("#/desk")}
+              />
+            </RouteBoundary>
           ) : route.name === "memory" ? (
-            <MemoryWorkspace
-              notes={notes}
-              vault={vault}
-              tab={route.tab}
-              onTab={(tab) => navigate(`#/memory/${tab}`)}
-              onOpenNote={openNote}
-              onOpenGraph={(id) => {
-                if (id) openInGraph(id);
-              }}
-              onCapture={() => setCaptureOpen(true)}
-              onOpenVault={openVault}
-              onOpenPalette={() => setPaletteOpen(true)}
-              onNavigate={navigate}
-              onToast={pushToast}
-            />
+            <RouteBoundary k={routeKey}>
+              <MemoryWorkspace
+                notes={notes}
+                vault={vault}
+                remap={renameMap}
+                tab={route.tab}
+                onTab={(tab) => navigate(`#/memory/${tab}`)}
+                onOpenNote={openNote}
+                onOpenGraph={(id) => {
+                  if (id) openInGraph(id);
+                }}
+                onCapture={() => setCaptureOpen(true)}
+                onOpenVault={openVault}
+                onOpenPalette={() => setPaletteOpen(true)}
+                onNavigate={navigate}
+                onToast={pushToast}
+              />
+            </RouteBoundary>
           ) : route.name === "librarian" ? (
-            <LibrarianView
-              notes={notes}
-              dueCount={dueCount}
-              onApplyNotes={applyLibrarianNotes}
-              onOpenNote={openNote}
-              onToast={pushToast}
-            />
+            <RouteBoundary k={routeKey}>
+              <LibrarianView
+                notes={notes}
+                dueCount={dueCount}
+                reviewActive={reviewActive}
+                onApplyNotes={applyLibrarianNotes}
+                onOpenNote={openNote}
+                onToast={pushToast}
+              />
+            </RouteBoundary>
           ) : route.name === "wiki" ? (
-            <WikiView notes={notes} onOpenNote={openNote} onToast={pushToast} />
+            <RouteBoundary k={routeKey}>
+              <WikiView notes={notes} onOpenNote={openNote} onToast={pushToast} />
+            </RouteBoundary>
           ) : route.name === "recall" ? (
-            <RecallView
-              tab={route.tab}
-              notes={notes}
-              threads={threads}
-              review={review}
-              dueCount={dueCount}
-              onTab={openRecall}
-              onOpenNote={openNote}
-              onCreateThread={startThread}
-              onCreateThreadFromAsk={threadFromAsk}
-              onUpdateThread={updateThread}
-              onDeleteThread={deleteThread}
-              onVerdict={reviewNote}
-              onToast={pushToast}
-            />
+            <RouteBoundary k={routeKey}>
+              <RecallView
+                tab={route.tab}
+                notes={notes}
+                threads={threads}
+                review={review}
+                dueCount={dueCount}
+                onTab={openRecall}
+                onOpenNote={openNote}
+                onCreateThread={startThread}
+                onCreateThreadFromAsk={threadFromAsk}
+                onUpdateThread={updateThread}
+                onDeleteThread={deleteThread}
+                onVerdict={reviewNote}
+                onToast={pushToast}
+              />
+            </RouteBoundary>
           ) : route.name === "library" ? (
             <LibraryView
               notes={notes}
@@ -748,6 +873,9 @@ export default function App() {
       />
 
       <CaptureDialog open={captureOpen} onClose={() => setCaptureOpen(false)} onSave={captureNote} />
+
+      <CommandDeck open={deckOpen} onClose={() => setDeckOpen(false)} />
+      <ApprovalDialog />
 
       <Toasts toasts={toasts} onDismiss={dismissToast} />
     </div>

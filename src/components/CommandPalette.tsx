@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { TypeDot } from "./ui";
+import { buildSearchIndex, searchIndexed } from "../lib/search";
 import type { Note, RecallTab } from "../lib/types";
 
 type PaletteProps = {
@@ -40,6 +41,8 @@ type Item =
       title: string;
       subtitle: string;
       note: Note;
+      reason?: string;
+      weak?: boolean;
     }
   | {
       kind: "action";
@@ -165,33 +168,39 @@ export function CommandPalette({
     [onCapture, onDesk, onGraph, onMemory, onLibrary, onRecall, onVault],
   );
 
+  const index = useMemo(() => buildSearchIndex(notes), [notes]);
+
   const items: Item[] = useMemo(() => {
     const filteredActions = actions.filter((item) =>
       trimmed ? item.title.toLowerCase().includes(trimmed) || item.subtitle.toLowerCase().includes(trimmed) : true,
     );
-    const matches = notes.filter((note) => {
-      if (!trimmed) return true;
-      return [note.title, note.summary, note.path, note.type, ...note.body]
-        .join(" ")
-        .toLowerCase()
-        .includes(trimmed);
-    });
-    const ranked = trimmed
-      ? matches.sort((a, b) => {
-          const aTitle = a.title.toLowerCase().includes(trimmed) ? 0 : 1;
-          const bTitle = b.title.toLowerCase().includes(trimmed) ? 0 : 1;
-          return aTitle - bTitle || (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0);
-        })
-      : [...matches].sort((a, b) => (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0));
-    const noteItems: Item[] = ranked.slice(0, trimmed ? 8 : 5).map((note) => ({
-      kind: "note",
-      id: `note-${note.id}`,
-      title: note.title,
-      subtitle: `${note.type} · ${note.path}${note.inbox ? " · in inbox" : ""}`,
-      note,
-    }));
+    const hits = trimmed
+      ? searchIndexed(index, notes, query, { limit: 12 }).sort(
+          (a, b) => Number(a.weak) - Number(b.weak),
+        )
+      : [];
+    const noteItems: Item[] = trimmed
+      ? hits.slice(0, 8).map((hit) => ({
+          kind: "note",
+          id: `note-${hit.note.id}`,
+          title: hit.note.title,
+          subtitle: `${hit.note.type} · ${hit.note.path}${hit.note.inbox ? " · in inbox" : ""}`,
+          note: hit.note,
+          reason: hit.reason,
+          weak: hit.weak,
+        }))
+      : [...notes]
+          .sort((a, b) => (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0))
+          .slice(0, 5)
+          .map((note) => ({
+            kind: "note",
+            id: `note-${note.id}`,
+            title: note.title,
+            subtitle: `${note.type} · ${note.path}${note.inbox ? " · in inbox" : ""}`,
+            note,
+          }));
     return [...filteredActions, ...noteItems];
-  }, [actions, notes, trimmed, degree]);
+  }, [actions, notes, trimmed, query, index, degree]);
 
   useEffect(() => {
     if (!open) return;
@@ -404,8 +413,18 @@ function PaletteRow({
         </span>
       )}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[12.5px] text-ink">{item.title}</span>
+        <span className="flex items-center gap-2">
+          <span className="truncate text-[12.5px] text-ink">{item.title}</span>
+          {item.kind === "note" && item.weak ? (
+            <span className="mono shrink-0 rounded border border-amber-400/40 px-1 py-px text-[8.5px] uppercase tracking-[0.1em] text-amber-300">
+              weak
+            </span>
+          ) : null}
+        </span>
         <span className="mono block truncate text-[9.5px] text-faint">{item.subtitle}</span>
+        {item.kind === "note" && item.reason && !item.weak ? (
+          <span className="mono block truncate text-[9px] text-accent/70">{item.reason}</span>
+        ) : null}
       </span>
       {active ? (
         <span className="mono hidden shrink-0 items-center gap-1 text-[9px] text-faint sm:flex">

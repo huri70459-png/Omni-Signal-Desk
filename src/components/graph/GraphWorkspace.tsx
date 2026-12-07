@@ -17,7 +17,9 @@ import {
 } from "lucide-react";
 import { Logo } from "../ui";
 import {
+  GRAPH_RENDER_CAP,
   buildGraph,
+  capGraphModel,
   detectCommunities,
   explainPath,
   shortestPath,
@@ -103,6 +105,14 @@ export function GraphWorkspace({
 
   const viewNotes = useMemo(() => withinDays(notes, span), [notes, span]);
   const model = useMemo(() => buildGraph(viewNotes, { infer: inferred }), [viewNotes, inferred]);
+  const [renderAll, setRenderAll] = useState(false);
+  const drawn = useMemo(
+    () =>
+      renderAll
+        ? { model, hidden: 0, total: model.nodes.length }
+        : capGraphModel(model, GRAPH_RENDER_CAP, path ?? (selectedId ? [selectedId] : [])),
+    [model, renderAll, path, selectedId],
+  );
   const clusters = useMemo(() => detectCommunities(model), [model]);
   const nodeColors = useMemo(() => {
     if (!community || heatmap) return null;
@@ -774,7 +784,7 @@ export function GraphWorkspace({
     >
       {mode === "2d" ? (
         <GraphCanvas2D
-          model={model}
+          model={drawn.model}
           filters={filters}
           selectedId={selectedId}
           path={path}
@@ -794,7 +804,7 @@ export function GraphWorkspace({
         />
       ) : (
         <GraphScene3D
-          model={model}
+          model={drawn.model}
           filters={filters}
           selectedId={selectedId}
           path={path}
@@ -815,6 +825,21 @@ export function GraphWorkspace({
           onContextMenu={(id, x, y) => setMenu({ id, x, y })}
         />
       )}
+
+      {model.nodes.length > GRAPH_RENDER_CAP ? (
+        <div className="absolute bottom-3 left-3 z-30 flex items-center gap-2 rounded-lg border border-white/10 bg-[#07110f]/92 px-2.5 py-1.5 text-[11px] text-white/70 shadow-xl backdrop-blur">
+          <span>
+            Drawing {drawn.model.nodes.length.toLocaleString()} of {drawn.total.toLocaleString()} notes
+          </span>
+          <button
+            type="button"
+            onClick={() => setRenderAll((value) => !value)}
+            className="rounded-md border border-white/15 px-1.5 py-0.5 text-[11px] font-medium text-white/85 transition hover:border-accent/60 hover:text-accent"
+          >
+            {renderAll ? `Top ${GRAPH_RENDER_CAP}` : "Show all"}
+          </button>
+        </div>
+      ) : null}
 
       {path && pathSteps.length > 0 ? (
         <div className="absolute left-3 top-3 z-30 max-w-sm rounded-xl border border-white/10 bg-[#07110f]/92 p-3 shadow-2xl backdrop-blur">
