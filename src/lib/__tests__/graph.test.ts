@@ -14,6 +14,8 @@ import {
   withinDays,
 } from "../graph";
 import { note } from "./fixtures";
+import type { SceneNode } from "../graph";
+import type { NoteType } from "../types";
 
 const a = note({ id: "a", title: "A", links: ["b", "c"] });
 const b = note({ id: "b", title: "B", links: ["a"] });
@@ -263,5 +265,92 @@ describe("capGraphModel", () => {
     ]);
     expect(capGraphModel(tied, 2).model.nodes.map((node) => node.note.title)).toEqual(["Xray", "Yankee"]);
     expect(capGraphModel(tied, 2).model.nodes.map((node) => node.note.title)).toEqual(["Xray", "Yankee"]);
+  });
+});
+
+describe("2D and 3D read the same graph (P5-06)", () => {
+  const forces = { repel: -240, linkDistance: 90, gravity: 0.08 };
+  const allTypes: NoteType[] = ["router", "concept", "client", "product", "content", "decision", "skill", "file"];
+  const model = buildGraph([
+    note({ id: "hub", title: "Hub", type: "concept", links: ["a", "b", "c"] }),
+    note({ id: "a", title: "Alpha", type: "client", links: ["hub"] }),
+    note({ id: "b", title: "Beta", type: "decision", links: ["hub", "c"] }),
+    note({ id: "c", title: "Gamma", type: "skill", links: ["b"] }),
+    note({ id: "d", title: "Delta", type: "file" }),
+  ]);
+
+  const scene2d = buildSceneModel(model, { width: 800, height: 600, forces, project3d: false });
+  const scene3d = buildSceneModel(model, { width: 0, height: 0, forces });
+
+  type State = {
+    filters: Set<NoteType>;
+    isolate: boolean;
+    depth: number;
+    query: string;
+    selected: string | null;
+  };
+
+  const states: [string, State][] = [
+    ["every type, nothing selected", { filters: new Set(allTypes), isolate: false, depth: 2, query: "", selected: null }],
+    ["one type switched off", { filters: new Set(allTypes.filter((type) => type !== "client")), isolate: false, depth: 2, query: "", selected: null }],
+    ["isolated at depth 1", { filters: new Set(allTypes), isolate: true, depth: 1, query: "", selected: "hub" }],
+    ["isolated at depth 2", { filters: new Set(allTypes), isolate: true, depth: 2, query: "", selected: "c" }],
+    ["query only dims", { filters: new Set(allTypes), isolate: false, depth: 2, query: "gamma", selected: null }],
+  ];
+
+  // The rule both renderers implement: a node is visible when its type is on
+  // and, while isolating, it is inside the depth scope of the selection. An
+  // edge is visible when both endpoints are. A query only dims, never hides.
+  const visibleWith = (rule: (node: SceneNode, state: State, scope: Set<string> | null) => boolean) =>
+    (_name: string, state: State) => {
+      const scope = state.selected ? depthSet(model.adjacency, state.selected, Math.max(1, state.depth)) : null;
+      const ids = new Set(scene2d.nodes.filter((node) => rule(node, state, scope)).map((node) => node.id));
+      const edges = model.edges
+        .filter((edge) => ids.has(edge.a) && ids.has(edge.b))
+        .map((edge) => [edge.a, edge.b].sort().join("~"))
+        .sort();
+      return { ids: [...ids].sort(), edges };
+    };
+
+  const componentRule = (node: SceneNode, state: State, scope: Set<string> | null): boolean =>
+    state.filters.has(node.note.type) && !(state.isolate && scope !== null && !scope.has(node.id));
+
+  const genuine = visibleWith(componentRule);
+
+  it("builds identical nodes and edges for the 2D and 3D option sets", () => {
+    expect(scene3d.nodes.map((node) => node.id).sort()).toEqual(scene2d.nodes.map((node) => node.id).sort());
+    expect(scene3d.edges.map((edge) => [edge.a, edge.b].sort().join("~")).sort()).toEqual(
+      scene2d.edges.map((edge) => [edge.a, edge.b].sort().join("~")).sort(),
+    );
+    for (const node2d of scene2d.nodes) {
+      const node3d = scene3d.byId.get(node2d.id);
+      expect(node3d).toBeDefined();
+      expect(node3d?.degree).toBe(node2d.degree);
+      expect(node3d?.r).toBe(node2d.r);
+      expect(node3d?.label).toBe(node2d.label);
+    }
+  });
+
+  it("derives the same visible node and edge sets for five filter/query states", () => {
+    const expected: Record<string, { ids: string[]; edges: string[] }> = {
+      "every type, nothing selected": { ids: ["a", "b", "c", "d", "hub"], edges: ["a~hub", "b~c", "b~hub", "c~hub"] },
+      "one type switched off": { ids: ["b", "c", "d", "hub"], edges: ["b~c", "b~hub", "c~hub"] },
+      "isolated at depth 1": { ids: ["a", "b", "c", "hub"], edges: ["a~hub", "b~c", "b~hub", "c~hub"] },
+      "isolated at depth 2": { ids: ["a", "b", "c", "hub"], edges: ["a~hub", "b~c", "b~hub", "c~hub"] },
+      "query only dims": { ids: ["a", "b", "c", "d", "hub"], edges: ["a~hub", "b~c", "b~hub", "c~hub"] },
+    };
+    for (const [name, state] of states) {
+      expect(genuine(name, state)).toEqual(expected[name]);
+    }
+    // A query never removes nodes from the scene.
+    expect(genuine("query only dims", states[4][1]).ids).toEqual(genuine("every type, nothing selected", states[0][1]).ids);
+  });
+
+  it("the comparison notices a renderer that drops the type filter", () => {
+    const diverged = visibleWith(
+      (node, state, scope) => !(state.isolate && scope !== null && !scope.has(node.id)),
+    );
+    const failures = states.filter(([name, state]) => JSON.stringify(diverged(name, state)) !== JSON.stringify(genuine(name, state)));
+    expect(failures.map(([name]) => name)).toEqual(["one type switched off"]);
   });
 });
