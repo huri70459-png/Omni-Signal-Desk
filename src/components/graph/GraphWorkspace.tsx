@@ -440,7 +440,7 @@ export function GraphWorkspace({
               <button
                 type="button"
                 onClick={() => setExpanded((value) => !value)}
-                className="mt-1 text-[10.5px] text-accent/80 hover:text-accent"
+                className="mt-1 text-[10.5px] text-accent underline-offset-2 hover:underline"
               >
                 {expanded ? "Show less" : "Show more"}
               </button>
