@@ -21,6 +21,7 @@ import {
   type SimulationLinkDatum,
   type SimulationNodeDatum,
 } from "d3-force";
+import { baseUrl } from "../../lib/base";
 import {
   filterGraphByTime,
   nodeLabel,
@@ -114,7 +115,7 @@ export function KnowledgeGraphView() {
     setLoading(true);
     setLoadError(null);
     try {
-      const response = await fetch("/librarian/graph?limit=2000");
+      const response = await fetch(baseUrl("/librarian/graph?limit=2000"));
       const body = (await response.json().catch(() => null)) as
         | (GraphData & { prisma?: boolean })
         | { error?: string }
@@ -214,7 +215,7 @@ export function KnowledgeGraphView() {
     setActionError(null);
     setMenu(null);
     try {
-      const response = await fetch(`/librarian/graph/node/${encodeURIComponent(nodeId)}/${op}`, {
+      const response = await fetch(baseUrl(`/librarian/graph/node/${encodeURIComponent(nodeId)}/${op}`), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({}),
@@ -249,7 +250,7 @@ export function KnowledgeGraphView() {
     setActionError(null);
     setMenu(null);
     try {
-      const response = await fetch(`/librarian/graph/node/${encodeURIComponent(nodeId)}/${op}`, {
+      const response = await fetch(baseUrl(`/librarian/graph/node/${encodeURIComponent(nodeId)}/${op}`), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ targetId }),

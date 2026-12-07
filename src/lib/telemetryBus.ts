@@ -6,6 +6,7 @@
  * needs the live feed subscribes here instead of opening its own stream.
  */
 import { useEffect, useState } from "react";
+import { baseUrl } from "./base";
 
 export type TelemetryEvent = { type: string; payload: unknown };
 type Listener = (event: TelemetryEvent) => void;
@@ -19,7 +20,7 @@ export type BusStatus = "connecting" | "live" | "offline";
 
 function ensureSource(): void {
   if (source || typeof window === "undefined") return;
-  source = new EventSource("/telemetry");
+  source = new EventSource(baseUrl("/telemetry"));
   status = "connecting";
   source.onopen = () => {
     status = "live";

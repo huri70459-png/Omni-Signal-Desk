@@ -11,6 +11,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { baseUrl } from "../../lib/base";
 import {
   OFFLINE_HEALTH,
   applyProposal,
@@ -144,7 +145,7 @@ export function LibrarianView({
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/eval/judged-queries.json", { cache: "no-store" })
+    fetch(baseUrl("/eval/judged-queries.json"), { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`Judged set ${response.status}`))))
       .then((data: JudgedQuery[]) => {
         if (cancelled || !Array.isArray(data)) return;

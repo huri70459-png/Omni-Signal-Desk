@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ExternalLink, MonitorPlay, X } from "lucide-react";
+import { baseUrl } from "../lib/base";
 import { subscribeTelemetry, useTelemetryStatus } from "../lib/telemetryBus";
 
-const DECK_SRC = "/CORTEX-ULTRON.html";
+const DECK_SRC = baseUrl("/CORTEX-ULTRON.html");
 
 export function CommandDeck({ open, onClose }: { open: boolean; onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null);
