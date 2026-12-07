@@ -83,7 +83,7 @@ export function CommandDeck({ open, onClose }: { open: boolean; onClose: () => v
                 <div className="eyebrow text-accent">CORTEX ULTRON</div>
                 <div className="truncate text-[12.5px] font-medium">Mission control deck</div>
               </div>
-              <span className="mono flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-muted" aria-live="polite">
+              <span className="mono hidden items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-muted sm:flex" aria-live="polite">
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${feed === "live" ? "bg-accent" : feed === "connecting" ? "bg-amber-400" : "bg-muted"}`}
                   aria-hidden="true"
@@ -94,7 +94,7 @@ export function CommandDeck({ open, onClose }: { open: boolean; onClose: () => v
                 href={DECK_SRC}
                 target="_blank"
                 rel="noreferrer"
-                className="btn btn-secondary btn-sm hidden sm:inline-flex"
+                className="btn btn-secondary btn-sm inline-flex shrink-0"
               >
                 <ExternalLink size={12} aria-hidden="true" />
                 Open standalone

@@ -18,7 +18,9 @@ import { collectTelemetry, sseFrame } from "./telemetry.mjs";
 import { createTask, listTasks, updateTask } from "./tasks.mjs";
 import { runAgent } from "./agent.mjs";
 import { createMemory } from "./graphMemory.mjs";
-import { drainMemoryEvents } from "./memoryQueue.mjs";
+import { drainTelemetryEvents } from "./memoryQueue.mjs";
+import { createSandboxEngine } from "./sandbox.mjs";
+import { createEntityResolver } from "./entityResolution.mjs";
 
 const PORT = Number(process.env.LIBRARIAN_PORT || 4319);
 const HOST = process.env.LIBRARIAN_HOST || "127.0.0.1";
@@ -58,6 +60,8 @@ if (process.env.DATABASE_URL) {
   }
 }
 const memory = createMemory({ prisma, ollamaUrl: OLLAMA_URL });
+const sandboxEngine = createSandboxEngine({ apiKey: E2B_API_KEY, templateId: E2B_TEMPLATE_ID });
+const entities = createEntityResolver({ prisma, chat: orchestratorChat, model: ORCHESTRATOR_MODEL });
 
 const calls = [];
 const LIMIT_PER_MINUTE = 12;
@@ -253,17 +257,30 @@ async function orchestratorChat(user) {
   }
 }
 
-async function startE2bSandbox({ plan }) {
-  if (!E2B_TEMPLATE_ID) throw new Error("E2B_TEMPLATE_ID is not set");
-  const response = await fetch("https://api.e2b.dev/sandboxes", {
-    method: "POST",
-    headers: { "content-type": "application/json", "X-API-Key": E2B_API_KEY },
-    signal: AbortSignal.timeout(10_000),
-    body: JSON.stringify({ templateID: E2B_TEMPLATE_ID, metadata: { plan: plan.slice(0, 500) } }),
-  });
-  if (!response.ok) throw new Error(`E2B answered ${response.status}`);
-  const data = await response.json();
-  return { sandboxId: data.sandboxID || data.sandboxId || null };
+const CODE_PROMPT = (prompt, plan) => `You are the Omni-Signal orchestrator writing the sandbox script for this plan.
+Request: ${prompt}
+Plan:
+${plan}
+
+Reply with one complete Python 3 script in a single \`\`\`python fence. The script must
+implement the plan against the Linux sandbox (no network calls, no secrets), print
+what it did, and exit non-zero if a step fails. No prose outside the fence.`;
+
+export function extractCode(answer) {
+  const match = String(answer ?? "").match(/```(?:python|py)?[ \t]*\r?\n([\s\S]*?)```/i);
+  const code = (match?.[1] || "").trim();
+  return code || "";
+}
+
+async function executePlan({ prompt, plan, sandbox }) {
+  try {
+    await sandboxEngine.writeToSandbox({ sandbox, path: "plan.md", content: plan, plan });
+    const code = extractCode(await orchestratorChat(CODE_PROMPT(prompt, plan)));
+    if (!code) return { skipped: true, reason: "the model returned no runnable code" };
+    return await sandboxEngine.executeCodeInSandbox({ sandbox, code, language: "python" });
+  } finally {
+    await sandboxEngine.kill(sandbox);
+  }
 }
 
 async function callOllamaEmbed(text) {
@@ -529,7 +546,7 @@ const server = createServer(async (req, res) => {
         if (!closed) {
           res.write(sseFrame(event));
           res.write(sseFrame({ type: "AGENT_TASK_UPDATE", payload: { tasks: listTasks() } }));
-          for (const memoryEvent of drainMemoryEvents()) res.write(sseFrame(memoryEvent));
+          for (const memoryEvent of drainTelemetryEvents()) res.write(sseFrame(memoryEvent));
         }
       } catch {
         if (!closed) res.write(sseFrame({ type: "TELEMETRY_ERROR", payload: { message: "probe failed" } }));
@@ -562,7 +579,9 @@ const server = createServer(async (req, res) => {
     void runAgent(taskId, query, {
       chat: orchestratorChat,
       e2bKey: E2B_API_KEY,
-      createSandbox: startE2bSandbox,
+      createSandbox: (input) => sandboxEngine.start(input),
+      executePlan,
+      resolveEntities: prisma ? entities.resolveDuplicateEntities : undefined,
       memory,
     }).catch((error) => {
       updateTask(taskId, { status: "Failed", error: error?.message || String(error) });

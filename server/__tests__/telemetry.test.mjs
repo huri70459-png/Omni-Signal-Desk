@@ -47,7 +47,13 @@ test("collectTelemetry is deterministic for identical probes", async () => {
   const first = await collectTelemetry({ fetchImpl, now });
   const second = await collectTelemetry({ fetchImpl, now });
   assert.equal(first.type, "SYSTEM_PERFORMANCE");
-  assert.deepEqual(first, second);
+  // Gateway RSS and the probe latency are live measurements and move between
+  // two probes; every other field must be identical for identical inputs.
+  const { gatewayRssMb: rssFirst, llmLatency: latencyFirst, ...stableFirst } = first.payload;
+  const { gatewayRssMb: rssSecond, llmLatency: latencySecond, ...stableSecond } = second.payload;
+  assert.deepEqual({ ...first, payload: stableFirst }, { ...second, payload: stableSecond });
+  assert.ok(Number.isFinite(rssFirst) && Number.isFinite(rssSecond));
+  assert.ok(Number.isFinite(latencyFirst) && Number.isFinite(latencySecond));
   assert.ok(first.payload.cpuUsage >= 0 && first.payload.cpuUsage <= 100);
   assert.ok(first.payload.memUsage >= 0 && first.payload.memUsage <= 100);
   assert.equal(first.payload.runningModels, 2);

@@ -98,6 +98,8 @@ Changing any line here is a plan change, not an implementation detail.
 
 P1-02 appends `&& node --test server/__tests__` once the gateway suite exists. P2-05 adds `"eval"` and appends `&& npm run eval`. No script is added before the file it runs exists.
 
+`vitest.config.ts` sets `fileParallelism: false`: the 2 000-note perf budgets in `search.perf.test.ts` measure wall time, and competing workers pushed a legitimate run to 624 ms against its 600 ms bar. The thresholds did not change.
+
 An item is **Done** only when all five hold:
 
 1. The named test failed before the change, for the stated reason, and passes after.
@@ -353,6 +355,29 @@ Server-side database, search cluster, multi-user accounts, native packaging, clo
 - Ollama is optional; every retrieval and librarian feature works with it off.
 - No new runtime dependencies in P0–P3. P2-06 uses the existing gateway.
 - The v1 UI direction (dark editorial desk, teal accent, Inter + mono data) is kept; P5 fixes defects, not the art direction.
+
+## 11. Orchestrator block (agent loop · sandbox · entity resolution)
+
+CORTEX phase 2: a real agent run behind `POST /orchestrator`, streamed to the deck over `GET /telemetry`. Stage names come from the deck (Planning → Reviewing → Executing Sandbox → Deployed); the task lands in `Blocked` or `Failed` with the reason when work cannot happen.
+
+| Item | Files | Status |
+|---|---|---|
+| Sandbox lifecycle | `server/sandbox.mjs` | done |
+| One telemetry queue | `server/memoryQueue.mjs` | done |
+| Entity resolution | `server/entityResolution.mjs` | done |
+| Agent wiring | `server/agent.mjs`, `server/librarian.mjs` | done |
+| Deck feed rows | `public/CORTEX-ULTRON.html` | done |
+| Tests | `server/__tests__/{sandbox,entity,agent,telemetry,memory}.test.mjs` | done |
+
+`createSandboxEngine` is the only path to E2B: `start` (template + 5 min lifetime), `write` (`MAX_CODE_CHARS` 100 000), `execute` (30 s per command), `browse` (`assertSafeUrl`: http/https only, loopback and private hosts refused), `kill`. Each emits `SANDBOX_START`, `SANDBOX_EXEC_START`/`SANDBOX_EXEC_END`, `TASK_WRITTEN_TO_SANDBOX`, `SANDBOX_BROWSE`, `SANDBOX_KILL`. The SDK is loaded lazily and a missing key or SDK throws a named error instead of a fake success.
+
+`memoryQueue.mjs` is now the single queue: `emitTelemetryEvent`/`drainTelemetryEvents` with `publishTelemetryFrame`/`drainTelemetryFrames` kept as aliases so the older imports still resolve. `/telemetry` drains it after each probe.
+
+`createEntityResolver` bounds the work: pairs closer than `DUPLICATE_DISTANCE` 0.15, at most `MAX_JUDGED_PAIRS` 5 per run, one YES/NO judge call per pair, and a merge that moves edges onto the survivor and deletes the duplicate in one transaction; every merge emits `ENTITY_MERGED`.
+
+`runAgent` order: graph recall (context into the plan prompt) → model plan → review → sandbox execute → exit-code gate → write-back to memory → entity resolution. With no `E2B_API_KEY` the task is `Blocked` with that reason, never `Deployed`.
+
+Proof: `node --test server/__tests__/*.test.mjs` covers the sandbox contract with an injected fake SDK (the real path needs a key), the entity merges, and the blocked/failed agent paths. The deck check at 390/768/1440 opens the drawer, finds the mission control deck, and closes on Escape with 0 overlaps.
 
 ## Appendix — v1 shipped record
 

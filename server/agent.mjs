@@ -21,7 +21,7 @@ const PLAN_PROMPT = (request, context) => {
 export async function runAgent(
   id,
   prompt,
-  { chat, e2bKey = "", createSandbox, memory = null, now = Date.now } = {},
+  { chat, e2bKey = "", createSandbox, executePlan, resolveEntities, memory = null, now = Date.now } = {},
 ) {
   updateTask(id, { status: "Planning", detail: "drafting a plan" }, now);
 
@@ -67,7 +67,8 @@ export async function runAgent(
   updateTask(id, { status: "Executing Sandbox", plan: plan.trim(), detail: "starting E2B sandbox" }, now);
   let sandbox = null;
   try {
-    sandbox = await createSandbox({ prompt, plan });
+    const started = await createSandbox({ prompt, plan });
+    sandbox = started?.sandbox || started;
     updateTask(id, { sandboxId: sandbox?.sandboxId || null, detail: "sandbox started" }, now);
   } catch (error) {
     updateTask(
@@ -78,11 +79,49 @@ export async function runAgent(
     return null;
   }
 
-  updateTask(
-    id,
-    { status: "Deployed", detail: `plan delivered · ${plan.trim().split("\n").length} lines` },
-    now,
-  );
+  let execution = null;
+  if (executePlan) {
+    updateTask(id, { detail: "running the plan inside the sandbox" }, now);
+    try {
+      execution = await executePlan({ prompt, plan: plan.trim(), sandbox });
+    } catch (error) {
+      updateTask(
+        id,
+        {
+          status: "Blocked",
+          detail: "the sandbox did not run the plan",
+          error: error?.message || String(error),
+        },
+        now,
+      );
+      return null;
+    }
+  }
+
+  if (execution && !execution.skipped && execution.exitCode !== 0) {
+    const tail = String(execution.output || execution.stderr || "").slice(-240);
+    updateTask(
+      id,
+      {
+        status: "Failed",
+        detail: `sandbox command exited ${execution.exitCode}`,
+        error: tail || `exit code ${execution.exitCode}`,
+        sandboxId: sandbox?.sandboxId || null,
+      },
+      now,
+    );
+    return null;
+  }
+
+  const ran = execution && !execution.skipped;
+  const ranLines = ran ? String(execution.output || "").trim().split("\n").filter(Boolean).length : 0;
+  const detail = execution?.skipped
+    ? `plan delivered · sandbox released · not executed: ${execution.reason}`
+    : ran
+      ? `plan ran in sandbox · exit 0 · ${ranLines} lines of output`
+      : `plan delivered · ${plan.trim().split("\n").length} lines`;
+  updateTask(id, { status: "Deployed", detail }, now);
+
   if (memory) {
     try {
       await memory.writeBackToMemory(
@@ -93,5 +132,24 @@ export async function runAgent(
       updateTask(id, { detail: `write-back unavailable: ${error?.message || String(error)}` }, now);
     }
   }
+
+  let entities = null;
+  if (resolveEntities) {
+    updateTask(id, { detail: `${detail} · resolving duplicate entities` }, now);
+    try {
+      entities = await resolveEntities();
+      const merged = entities?.merged?.length || 0;
+      updateTask(
+        id,
+        {
+          detail: `${detail} · entity resolution: ${entities?.checked ?? 0} pairs checked, ${merged} merged`,
+        },
+        now,
+      );
+    } catch (error) {
+      updateTask(id, { detail: `${detail} · entity resolution unavailable: ${error?.message || String(error)}` }, now);
+    }
+  }
+
   return { plan: plan.trim(), sandboxId: sandbox?.sandboxId || null };
 }

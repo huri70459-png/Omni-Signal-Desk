@@ -116,3 +116,82 @@ test("a graph recall failure does not fail the run", async () => {
   assert.equal(activeTasks.get(id).status, "Blocked");
 });
 
+test("the plan's code runs in the sandbox and the task says what came back", async () => {
+  const id = fresh();
+  let seen = null;
+  await runAgent(id, "ship it", {
+    chat: async () => "1. plan",
+    e2bKey: "test-key",
+    createSandbox: async () => ({ sandboxId: "sbx_1" }),
+    executePlan: async ({ sandbox, plan }) => {
+      seen = { sandboxId: sandbox.sandboxId, plan };
+      return { exitCode: 0, output: "step 1\nstep 2\n", language: "python", durationMs: 12 };
+    },
+  });
+  const task = activeTasks.get(id);
+  assert.equal(task.status, "Deployed");
+  assert.deepEqual(seen, { sandboxId: "sbx_1", plan: "1. plan" });
+  assert.match(task.detail, /plan ran in sandbox · exit 0 · 2 lines of output/);
+});
+
+test("a sandbox command that exits non-zero marks the task Failed with its output", async () => {
+  const id = fresh();
+  await runAgent(id, "ship it", {
+    chat: async () => "1. plan",
+    e2bKey: "test-key",
+    createSandbox: async () => ({ sandboxId: "sbx_1" }),
+    executePlan: async () => ({ exitCode: 3, output: "step 2 exploded", language: "python", durationMs: 9 }),
+  });
+  const task = activeTasks.get(id);
+  assert.equal(task.status, "Failed");
+  assert.match(task.error, /step 2 exploded/);
+  assert.match(task.detail, /exited 3/);
+});
+
+test("a plan with no runnable code is Deployed but says it was not executed", async () => {
+  const id = fresh();
+  await runAgent(id, "ship it", {
+    chat: async () => "1. plan",
+    e2bKey: "test-key",
+    createSandbox: async () => ({ sandboxId: "sbx_1" }),
+    executePlan: async () => ({ skipped: true, reason: "the model returned no runnable code" }),
+  });
+  const task = activeTasks.get(id);
+  assert.equal(task.status, "Deployed");
+  assert.match(task.detail, /not executed: the model returned no runnable code/);
+});
+
+test("entity resolution runs after deploy and reports the merge count", async () => {
+  const id = fresh();
+  let called = 0;
+  await runAgent(id, "ship it", {
+    chat: async () => "1. plan",
+    e2bKey: "test-key",
+    createSandbox: async () => ({ sandboxId: "sbx_1" }),
+    executePlan: async () => ({ exitCode: 0, output: "done\n", language: "python", durationMs: 4 }),
+    resolveEntities: async () => {
+      called += 1;
+      return { checked: 2, merged: [{ keptId: "a", mergedId: "b" }], skipped: [] };
+    },
+  });
+  const task = activeTasks.get(id);
+  assert.equal(called, 1);
+  assert.equal(task.status, "Deployed");
+  assert.match(task.detail, /entity resolution: 2 pairs checked, 1 merged/);
+});
+
+test("an entity resolution failure leaves the deploy in place", async () => {
+  const id = fresh();
+  await runAgent(id, "ship it", {
+    chat: async () => "1. plan",
+    e2bKey: "test-key",
+    createSandbox: async () => ({ sandboxId: "sbx_1" }),
+    resolveEntities: async () => {
+      throw new Error("column embedding does not exist");
+    },
+  });
+  const task = activeTasks.get(id);
+  assert.equal(task.status, "Deployed");
+  assert.match(task.detail, /entity resolution unavailable: column embedding does not exist/);
+});
+

@@ -19,6 +19,7 @@
     "@fontsource-variable/jetbrains-mono": "^5.2.5",
     "@prisma/client": "^6.19.3",
     "d3-force": "^3.0.0",
+    "e2b": "^2.67.1",
     "lucide-react": "^0.468.0",
     "prisma": "^6.19.3",
     "react": "^19.0.0",
