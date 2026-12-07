@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemory } from "../graphMemory.mjs";
-import { drainMemoryEvents, emitMemoryEvent, memoryEventQueue } from "../memoryQueue.mjs";
+import {
+  createTelemetryCursor,
+  drainMemoryEvents,
+  emitMemoryEvent,
+  memoryEventQueue,
+  telemetryHeadSeq,
+} from "../memoryQueue.mjs";
 
 function fakePrisma(nodes, edges = []) {
   return {
@@ -91,4 +97,47 @@ test("the queue keeps at most 50 events and drains everything", () => {
   assert.equal(drained.length, 50);
   assert.equal(drained[0].payload.i, 10);
   assert.equal(drainMemoryEvents().length, 0);
+});
+
+test("two streams each receive the same event (regression: a shared drain gave it to one)", () => {
+  memoryEventQueue.length = 0;
+  const firstTab = createTelemetryCursor();
+  const secondTab = createTelemetryCursor();
+  emitMemoryEvent({ type: "GRAPH_NODES_MERGED", payload: { nodes: 2 } });
+  const first = firstTab();
+  const second = secondTab();
+  assert.deepEqual(
+    first.map((e) => e.type),
+    ["GRAPH_NODES_MERGED"],
+  );
+  assert.deepEqual(
+    second.map((e) => e.type),
+    ["GRAPH_NODES_MERGED"],
+  );
+  assert.equal(first[0].seq, second[0].seq);
+  assert.equal(firstTab().length, 0, "a stream must not repeat what it already delivered");
+  assert.equal(secondTab().length, 0);
+});
+
+test("a stream only receives events emitted after it connected", () => {
+  memoryEventQueue.length = 0;
+  emitMemoryEvent({ type: "GRAPH_MEMORY_RECALL", payload: { stale: true } });
+  const lateTab = createTelemetryCursor();
+  assert.equal(lateTab().length, 0);
+  emitMemoryEvent({ type: "GRAPH_MEMORY_WRITEBACK", payload: { fresh: true } });
+  assert.deepEqual(
+    lateTab().map((e) => e.payload.fresh),
+    [true],
+  );
+});
+
+test("a slow stream advances past events the 50-event cap trimmed away", () => {
+  memoryEventQueue.length = 0;
+  const slowTab = createTelemetryCursor();
+  for (let i = 0; i < 60; i += 1) emitMemoryEvent({ type: "GRAPH_MEMORY_RECALL", payload: { i } });
+  const pending = slowTab();
+  assert.equal(pending.length, 50);
+  assert.equal(pending[0].payload.i, 10);
+  assert.equal(pending[pending.length - 1].seq, telemetryHeadSeq());
+  assert.equal(slowTab().length, 0);
 });

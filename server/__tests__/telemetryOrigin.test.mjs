@@ -58,6 +58,34 @@ async function firstChunk(headers) {
   return { response, chunk };
 }
 
+function countOccurrences(text, needle) {
+  return text.split(needle).length - 1;
+}
+
+/* Opens a stream and leaves it open; `readUntil` pulls chunks until the buffer
+ * satisfies the predicate or the deadline passes. */
+async function openStream(headers = {}) {
+  const controller = new AbortController();
+  const response = await fetch(`${base}/telemetry`, { headers, signal: controller.signal });
+  const reader = response.body.getReader();
+  let text = "";
+  return {
+    response,
+    async readUntil(predicate, deadlineMs = 8000) {
+      const deadline = Date.now() + deadlineMs;
+      while (!predicate(text) && Date.now() < deadline) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        text += Buffer.from(value).toString("utf8");
+      }
+      return text;
+    },
+    close() {
+      controller.abort();
+    },
+  };
+}
+
 before(async () => {
   const port = await freePort();
   base = `http://127.0.0.1:${port}`;
@@ -71,6 +99,8 @@ before(async () => {
       OLLAMA_URL: "http://127.0.0.1:9",
       E2B_API_KEY: "",
       OPENAI_API_KEY: "",
+      /* Two streams must receive a few ticks inside a test's patience. */
+      TELEMETRY_INTERVAL_MS: "500",
     },
     stdio: "ignore",
   });
@@ -105,5 +135,39 @@ describe("P1 telemetry stream origin", () => {
   it("serves a localhost origin so a Vite dev server keeps working", async () => {
     const { response } = await firstChunk({ origin: "http://localhost:3000" });
     assert.equal(response.status, 200);
+  });
+});
+
+describe("dashboard streams share the telemetry feed", () => {
+  const tick = (text) => countOccurrences(text, '"type":"SYSTEM_PERFORMANCE"');
+
+  it("keeps both of two concurrent streams fed", async () => {
+    const first = await openStream();
+    const second = await openStream();
+    try {
+      const [firstText, secondText] = await Promise.all([
+        first.readUntil((text) => tick(text) >= 2),
+        second.readUntil((text) => tick(text) >= 2),
+      ]);
+      assert.ok(tick(firstText) >= 2, `first stream saw ${tick(firstText)} ticks`);
+      assert.ok(tick(secondText) >= 2, `second stream saw ${tick(secondText)} ticks`);
+    } finally {
+      first.close();
+      second.close();
+    }
+  });
+
+  it("keeps the remaining stream alive when the other hangs up", async () => {
+    const leaving = await openStream();
+    const staying = await openStream();
+    try {
+      await staying.readUntil((text) => tick(text) >= 1);
+      leaving.close();
+      const after = await staying.readUntil((text) => tick(text) >= 2);
+      assert.ok(tick(after) >= 2, `remaining stream saw ${tick(after)} ticks after the other left`);
+    } finally {
+      staying.close();
+      leaving.close();
+    }
   });
 });

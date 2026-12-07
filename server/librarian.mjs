@@ -18,7 +18,7 @@ import { collectTelemetry, sseFrame } from "./telemetry.mjs";
 import { createTask, getTask, listTasks, updateTask } from "./tasks.mjs";
 import { runAgent } from "./agent.mjs";
 import { createMemory } from "./graphMemory.mjs";
-import { drainTelemetryEvents } from "./memoryQueue.mjs";
+import { createTelemetryCursor } from "./memoryQueue.mjs";
 import { createSandboxEngine } from "./sandbox.mjs";
 import { createEntityResolver } from "./entityResolution.mjs";
 
@@ -542,6 +542,9 @@ const server = createServer(async (req, res) => {
     res.write("retry: 3000\n\n");
     let closed = false;
     let timer = null;
+    /* Each stream reads the queue through its own cursor: a second dashboard
+     * must see the same memory events, not fight the first one for them. */
+    const readNewEvents = createTelemetryCursor();
     req.on("close", () => {
       closed = true;
       if (timer) clearTimeout(timer);
@@ -553,7 +556,7 @@ const server = createServer(async (req, res) => {
         if (!closed) {
           res.write(sseFrame(event));
           res.write(sseFrame({ type: "AGENT_TASK_UPDATE", payload: { tasks: listTasks() } }));
-          for (const memoryEvent of drainTelemetryEvents()) res.write(sseFrame(memoryEvent));
+          for (const memoryEvent of readNewEvents()) res.write(sseFrame(memoryEvent));
         }
       } catch {
         if (!closed) res.write(sseFrame({ type: "TELEMETRY_ERROR", payload: { message: "probe failed" } }));
