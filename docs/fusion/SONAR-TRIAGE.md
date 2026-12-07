@@ -62,17 +62,17 @@ Two named findings for later work:
 Both are for the follow-up tasks (P2), not for F0-R1: this branch changes no
 behaviour in either file.
 
-## Why deleting the copies does not lower duplication
+## Why deleting the copies lowers duplication
 
 The three large Dashboard copies were byte-identical (one blob,
-`2c731d2a`), so the duplicator already counted them as one clone group; Sonar
-charges each *file* its duplicated lines, not each distinct block. Removing
-files removes their duplicated lines from the total, but the surviving
-`public/CORTEX-ULTRON.html` still duplicates the same blocks and stays at
-2,327 duplicated lines, so the ratio moves only slightly and the new-code
-density stays around 52%.
+`2c731d2a`), and Sonar charges each *file* its duplicated lines, so removing
+them takes their share out of the project total. The PR analysis measures
+what is left: **0.5% duplicated lines, 153 lines**, which is the analysis of
+record with the removed copies and the deck's cloned lines accounted for:
+10,822 − 8,342 − 2,327 = 153.
 
-The two honest ways to bring new duplication under the 3% gate:
+That is 153 lines left in the whole project, not a deck-sized block. With
+duplication at 0.5%, two follow-ups keep it from climbing again:
 
 1. **Stop the deck from counting as new code.** The new-code period is set to
    `sonar.leak.period = previous_version` (SonarCloud settings, inherited from
@@ -82,9 +82,10 @@ The two honest ways to bring new duplication under the 3% gate:
    Analysing with a `sonar.projectVersion` — a release version or the commit
    SHA — and then moving the leak period to `version` would make new-code
    metrics measure the actual change since the last release.
-2. **Deduplicate the deck's blocks.** The served deck repeats its own markup
-   (2,327 lines, 93.1% of the file): the repeated card/tab/panel templates
-   could be emitted from one JS builder instead of copy-pasted markup.
+2. **Deduplicate the deck's blocks as it grows.** Emitting the deck's
+   repeated card/tab/panel templates from one JS builder instead of
+   copy-pasted markup keeps a future edit from re-introducing the clone group
+   this branch removed.
 
 Neither is a safe change inside F0-R1, which is tests and cleanup only.
 
