@@ -1,0 +1,74 @@
+name: gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: "1"
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Prisma generate
+        shell: bash
+        run: |
+          set -euo pipefail
+          schema="$(find . -name schema.prisma -not -path './node_modules/*' -print -quit)"
+          if [ -z "$schema" ]; then
+            echo "::error::No schema.prisma outside node_modules; stopping."
+            exit 1
+          fi
+          echo "schema: $schema"
+          npx prisma generate --schema "$schema"
+
+      - name: Gate (typecheck, vitest, server tests, build, eval)
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run gate 2>&1 | tee gate-output.log
+
+      - name: Build stats
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "node $(node -v) / npm $(npm -v)"
+            du -sh dist 2>/dev/null || echo "dist absent"
+            find dist -type f -printf '%s %p\n' 2>/dev/null | sort -rn | head -20
+          } > build-stats.txt
+          cat build-stats.txt
+
+      - name: Upload gate output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-output
+          path: |
+            gate-output.log
+            build-stats.txt
+          retention-days: 14
+          if-no-files-found: warn
