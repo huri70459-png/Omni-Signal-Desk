@@ -47,12 +47,14 @@ test("recall without a database is null and emits nothing", async () => {
   assert.equal(drainMemoryEvents().length, 0);
 });
 
-test("recall rejects an embedding that is not 768-dimension", async () => {
+test("recall rejects an embedding that is empty or non-numeric", async () => {
   const memory = createMemory({ prisma: fakePrisma([]), ollamaUrl: "http://127.0.0.1:11434" });
   const original = globalThis.fetch;
-  globalThis.fetch = async () => embedResponse(384);
   try {
-    await assert.rejects(() => memory.recallMemory("q"), /768-dimension/);
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ embedding: [] }) });
+    await assert.rejects(() => memory.recallMemory("q"), /no usable embedding/);
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ embedding: ["x", null] }) });
+    await assert.rejects(() => memory.recallMemory("q"), /no usable embedding/);
   } finally {
     globalThis.fetch = original;
   }

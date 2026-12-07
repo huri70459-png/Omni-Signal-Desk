@@ -22,8 +22,8 @@ async function getEmbedding(text, { ollamaUrl, fetchImpl = fetch, timeoutMs = 40
   if (!response.ok) throw new Error(`Ollama embeddings answered ${response.status}`);
   const data = await response.json();
   const embedding = data.embedding;
-  if (!Array.isArray(embedding) || embedding.length !== 768) {
-    throw new Error(`expected a 768-dimension embedding, got ${Array.isArray(embedding) ? embedding.length : typeof embedding}`);
+  if (!Array.isArray(embedding) || embedding.length === 0 || !embedding.every(Number.isFinite)) {
+    throw new Error("Ollama returned no usable embedding");
   }
   return embedding;
 }
