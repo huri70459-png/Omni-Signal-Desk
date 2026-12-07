@@ -1,0 +1,418 @@
+{
+  "vault": {
+    "name": "Workshop vault",
+    "path": "~/brains/workshop",
+    "owner": "Signal Desk",
+    "updated": "Today, 09:41"
+  },
+  "notes": [
+    {
+      "id": "router-claude",
+      "title": "CLAUDE.md — the router",
+      "type": "router",
+      "summary": "Load order, guardrails, and where every folder lives.",
+      "path": "CLAUDE.md",
+      "updated": "4h ago",
+      "links": ["concept-second-brain", "decision-markdown", "skill-triage"],
+      "body": [
+        "This file is the only thing an assistant reads first. It names the vault, the folders, and the order to load them: identity, active clients, current products, open decisions.",
+        "Guardrails: never invent a client number, always cite the note a claim came from, and write new captures into `inbox/` before anything else. The router is deliberately short; if it grows past two screens it has stopped routing and started hoarding."
+      ]
+    },
+    {
+      "id": "concept-second-brain",
+      "title": "Second brain architecture",
+      "type": "concept",
+      "summary": "Folders, markdown files, and one router document that ties them together.",
+      "path": "knowledge/second-brain.md",
+      "updated": "Yesterday",
+      "links": ["router-claude", "decision-markdown", "concept-link-density", "skill-source-capture"],
+      "body": [
+        "The brain is not an app. It is a folder of markdown files in six shapes: knowledge, clients, products, content, decisions, and live data. One router document tells any model where to look.",
+        "Folders answer “where does this live”. Links answer “what does this touch”. When both are true, an assistant can answer a question about last month’s pricing without a transcript."
+      ]
+    },
+    {
+      "id": "concept-link-density",
+      "title": "Link density",
+      "type": "concept",
+      "summary": "A note with no links is a note you will never find again.",
+      "path": "knowledge/link-density.md",
+      "updated": "2d ago",
+      "links": ["concept-second-brain", "skill-triage", "concept-graph-hygiene"],
+      "body": [
+        "Useful notes average three connections. Below two, the note only surfaces if you already remember its title, which defeats the point of keeping it.",
+        "Triage targets links, not word count. A twelve-word note with three good links outranks a polished essay with none."
+      ]
+    },
+    {
+      "id": "concept-spaced-recall",
+      "title": "Spaced recall",
+      "type": "concept",
+      "summary": "Resurfacing a note the week you need it, not the day you wrote it.",
+      "path": "knowledge/spaced-recall.md",
+      "updated": "5d ago",
+      "links": ["skill-weekly-review", "concept-argument-map", "router-claude"],
+      "body": [
+        "Every Friday the review pulls three notes nobody has opened in a month and asks one question: is this still true? If yes, link it to what changed. If no, rewrite or retire it.",
+        "Recall is a scheduling problem before it is a search problem. The desk keeps the queue small on purpose."
+      ]
+    },
+    {
+      "id": "concept-graph-hygiene",
+      "title": "Graph hygiene",
+      "type": "concept",
+      "summary": "Hubs should be intentional. Accidental hubs are just clutter with a nice layout.",
+      "path": "knowledge/graph-hygiene.md",
+      "updated": "1w ago",
+      "links": ["concept-link-density", "skill-weekly-review", "decision-no-tags"],
+      "body": [
+        "When one note collects more than forty connections, split it by question rather than by topic. The graph should show the shape of your thinking, not the shape of your filing.",
+        "Orphans are fine if they are new. An orphan older than two weeks is a captured thought that never became usable."
+      ]
+    },
+    {
+      "id": "concept-argument-map",
+      "title": "Argument map",
+      "type": "concept",
+      "summary": "A claim, its receipts, and the strongest objection it survives.",
+      "path": "knowledge/argument-map.md",
+      "updated": "3d ago",
+      "links": ["concept-spaced-recall", "content-newsletter-16", "skill-triage"],
+      "body": [
+        "Each argument gets three columns: claim, receipts, objections. Receipts are links to client notes and numbers. Objections are links to the notes that disagree.",
+        "When the objections column is empty, the argument is not finished. It is just confident."
+      ]
+    },
+    {
+      "id": "client-apex",
+      "title": "Apex HVAC",
+      "type": "client",
+      "summary": "Dallas HVAC company — reputation engagement, $2,000 setup + $500/mo.",
+      "path": "clients/apex-hvac.md",
+      "updated": "Today",
+      "links": ["client-apex-audit", "client-apex-monthly", "product-reputation", "product-pricing", "inbox-apex-intake"],
+      "body": [
+        "Family-run HVAC company in Dallas, 14 trucks, 3.4 stars across 41 reviews. Signed 4 Nov: $2,000 setup, $500/mo reputation retainer. Goal is 4.6 stars in 90 days without discounting.",
+        "Owner is Dwayne. He answers texts, not email. Every ask goes through a two-line message and a link. Review requests go out after a completed install, never after a quote."
+      ]
+    },
+    {
+      "id": "client-apex-audit",
+      "title": "Apex — review audit",
+      "type": "client",
+      "summary": "41 reviews, 9 unanswered, 6 negative ones all mention scheduling windows.",
+      "path": "clients/apex/audit-2025-11.md",
+      "updated": "2d ago",
+      "links": ["client-apex", "client-apex-monthly", "product-reputation"],
+      "body": [
+        "Baseline: 3.4 stars, 41 reviews, 9 unanswered. Six of the eight one-star reviews mention the same thing — the four-hour arrival window with no update.",
+        "First fix is operational, not marketing: a text when the truck leaves the previous job. The second fix is a review request sent at install completion, when the customer has just seen the work."
+      ]
+    },
+    {
+      "id": "client-apex-monthly",
+      "title": "Apex — monthly report",
+      "type": "client",
+      "summary": "November: 11 new reviews, average 4.7, response time down to 6 hours.",
+      "path": "clients/apex/report-2025-11.md",
+      "updated": "Today",
+      "links": ["client-apex", "client-apex-audit", "product-reputation"],
+      "body": [
+        "November added 11 reviews at an average of 4.7. Unanswered reviews went from 9 to 0. Median response time is now 6 hours, down from 3 days.",
+        "Still open: the arrival-window complaint shows up twice more. Dwayne has the dispatch text queued but not shipped."
+      ]
+    },
+    {
+      "id": "client-northwind",
+      "title": "Northwind Studio",
+      "type": "client",
+      "summary": "Brand studio, 6 people — knowledge setup, $1,400 setup + $300/mo.",
+      "path": "clients/northwind.md",
+      "updated": "Yesterday",
+      "links": ["client-northwind-scope", "product-skill-suite", "product-pricing", "inbox-northwind"],
+      "body": [
+        "Brand studio in Lisbon, six people, three active clients. They lose scope decisions in Slack threads. Bought the knowledge setup, not the reputation product.",
+        "Their win condition is narrow: one place to answer “what did we agree with this client, and why”. If the vault cannot answer that in ten seconds, the engagement fails."
+      ]
+    },
+    {
+      "id": "client-northwind-scope",
+      "title": "Northwind — scope note",
+      "type": "client",
+      "summary": "Kickoff 19 Nov. Deliverables: folder schema, router, two skills, one review.",
+      "path": "clients/northwind/scope.md",
+      "updated": "3d ago",
+      "links": ["client-northwind", "product-skill-suite", "skill-weekly-review"],
+      "body": [
+        "Deliverables: a folder schema mapped to their three clients, one router document, two skills (capture and scope change), and a Friday review for the first month.",
+        "Explicitly out of scope: migrating old Slack threads. We seed the vault with the current three projects and let history stay where it is."
+      ]
+    },
+    {
+      "id": "product-reputation",
+      "title": "Reputation Builder",
+      "type": "product",
+      "summary": "Review capture, response templates, and a 90-day scorecard for local services.",
+      "path": "products/reputation-builder.md",
+      "updated": "1d ago",
+      "links": ["product-pricing", "client-apex", "client-apex-audit", "content-signal-desk-launch"],
+      "body": [
+        "The offer: audit the existing reviews, fix the ask timing, write the response library, and report on a 90-day scorecard. Setup is two weeks; the retainer is the scorecard and the responses.",
+        "Proof lives in Apex HVAC: 3.4 to 4.2 stars in six weeks, zero unanswered reviews. The pitch is not “more reviews”, it is “fewer silent customers”."
+      ]
+    },
+    {
+      "id": "product-skill-suite",
+      "title": "Skill Suite",
+      "type": "product",
+      "summary": "Fourteen repeatable workflows — capture, triage, scope, review, publish.",
+      "path": "products/skill-suite.md",
+      "updated": "4d ago",
+      "links": ["product-pricing", "client-northwind", "skill-triage", "skill-weekly-review"],
+      "body": [
+        "Fourteen skills, each one page: the trigger, the steps, and the note it writes. The two that get used every week are triage and weekly review; the rest wait until the vault has enough links to need them.",
+        "Sold as setup plus a walkthrough. Clients rarely need more than four skills in the first month."
+      ]
+    },
+    {
+      "id": "product-pricing",
+      "title": "Pricing & playbook",
+      "type": "file",
+      "summary": "Setup ranges, retainer floor, and the three questions before any quote.",
+      "path": "products/pricing.md",
+      "updated": "5h ago",
+      "links": ["product-reputation", "product-skill-suite", "decision-markdown", "client-northwind"],
+      "body": [
+        "Setup: $2,000 for a single service business, $3,500 for a multi-location one. Retainer floor is $500/mo; below that the scorecard costs more than it returns.",
+        "Before quoting, ask three things: who writes the notes today, what decision keeps getting re-litigated, and what happens in month two. If the answer to the third is “nothing”, sell the setup only."
+      ]
+    },
+    {
+      "id": "product-offer-ladder",
+      "title": "Offer ladder",
+      "type": "concept",
+      "summary": "Audit → setup → retainer. Nobody buys the retainer first.",
+      "path": "products/offer-ladder.md",
+      "updated": "1w ago",
+      "links": ["product-pricing", "product-reputation", "content-newsletter-16"],
+      "body": [
+        "The audit is free and specific: three fixes they can ship this week. The setup is the paid version of the audit, done with them. The retainer exists because the scorecard decays without attention.",
+        "Do not discount the setup to win the retainer. The retainer is the part that needs proving."
+      ]
+    },
+    {
+      "id": "decision-markdown",
+      "title": "Decision — markdown over a database",
+      "type": "decision",
+      "summary": "Files stay portable, diffable, and readable by any model. Chosen 12 Oct.",
+      "path": "decisions/2025-10-markdown.md",
+      "updated": "2w ago",
+      "links": ["concept-second-brain", "decision-local-first", "router-claude"],
+      "body": [
+        "Chosen: plain markdown files with frontmatter, one folder per domain. Rejected: Notion-first and a custom SQLite app. Markdown survives tool churn and any assistant can read it without an export step.",
+        "Cost: no relational queries. Accepted, because the graph is rebuilt from links at load time and the vault is under ten thousand notes."
+      ]
+    },
+    {
+      "id": "decision-local-first",
+      "title": "Decision — local-first, sync later",
+      "type": "decision",
+      "summary": "The vault opens offline. Sync is a backup concern, never a load-blocking one.",
+      "path": "decisions/2025-11-local-first.md",
+      "updated": "1w ago",
+      "links": ["decision-markdown", "concept-second-brain", "concept-graph-hygiene"],
+      "body": [
+        "The desk reads a local index and writes to local storage. No screen waits on a network call except the initial sample load.",
+        "Consequence: two devices can disagree. For now that is acceptable; the conflict rule will be “last write wins, keep the loser in an archive folder”."
+      ]
+    },
+    {
+      "id": "decision-no-tags",
+      "title": "Decision — links beat tags",
+      "type": "decision",
+      "summary": "Tags sort. Links argue. Only one of those gets better with age.",
+      "path": "decisions/2025-09-no-tags.md",
+      "updated": "3w ago",
+      "links": ["concept-link-density", "concept-graph-hygiene", "skill-triage"],
+      "body": [
+        "Tags flatten context: “pricing” on a client note and a product note means two different things. Links carry the reason because they are between specific notes.",
+        "Tags are still allowed for status (active, archived). They are not allowed for topics."
+      ]
+    },
+    {
+      "id": "content-video-outline",
+      "title": "VIDEO — script outline",
+      "type": "content",
+      "summary": "The second brain walkthrough: brain, graph, triage, and one live link.",
+      "path": "content/video/script-outline.md",
+      "updated": "6h ago",
+      "links": ["concept-second-brain", "client-apex", "content-youtube-channel", "skill-triage"],
+      "body": [
+        "Cold open on the graph, not the problem statement. Let the viewer see a note light up its neighbours, then explain that this is just markdown in a folder.",
+        "Beats: what the brain is (0:00), the six folders (1:10), live triage of one inbox note (3:40), the graph as a reading aid (6:20), the ask (8:00). Cut the setup tour; it is blog material."
+      ]
+    },
+    {
+      "id": "content-newsletter-16",
+      "title": "Newsletter 16 — receipts for arguments",
+      "type": "content",
+      "summary": "Why every claim in a pitch should link to the note that proves it.",
+      "path": "content/newsletter/016-receipts.md",
+      "updated": "2d ago",
+      "links": ["concept-argument-map", "product-offer-ladder", "client-apex-monthly"],
+      "body": [
+        "Draft: a pitch is a set of claims, and most pitches die because the claims have no receipts. Show the Apex scorecard as the example — one link from the claim to the monthly report.",
+        "Ending: the objection column. Ask readers to write the strongest case against their own offer before they send it."
+      ]
+    },
+    {
+      "id": "content-signal-desk-launch",
+      "title": "Signal Desk — launch post",
+      "type": "content",
+      "summary": "Positioning: a command center, not another notes app.",
+      "path": "content/launch/signal-desk.md",
+      "updated": "Today",
+      "links": ["product-reputation", "concept-second-brain", "content-youtube-channel"],
+      "body": [
+        "The desk is for people who already write things down and still cannot find them. Three screens: what is unread, what is unlinked, what is ready to become an argument.",
+        "Avoid “AI second brain”. Say what it does: surfaces the note that needs a link, and the argument that needs a receipt."
+      ]
+    },
+    {
+      "id": "content-youtube-channel",
+      "title": "YouTube channel",
+      "type": "content",
+      "summary": "Long-form build videos, one system per episode. 212k views on the vault tour.",
+      "path": "content/youtube/channel.md",
+      "updated": "1w ago",
+      "links": ["content-video-outline", "content-signal-desk-launch", "concept-second-brain"],
+      "body": [
+        "Format: one system per episode, built live, with the failure shown. The vault tour episode outperformed every scripted tutorial by 4x.",
+        "Cadence: two videos a month. Every video links to the note it was built from, so the description is a real graph edge."
+      ]
+    },
+    {
+      "id": "skill-triage",
+      "title": "Inbox triage routine",
+      "type": "skill",
+      "summary": "Twice a day: pick one, add three links, write one line, file it.",
+      "path": "skills/triage.md",
+      "updated": "Today",
+      "links": ["concept-link-density", "decision-no-tags", "skill-weekly-review", "concept-argument-map"],
+      "body": [
+        "Trigger: inbox above five notes, or 13:00 and 17:30. Steps: read the capture, name the permanent home, accept or reject suggested links, write one line of “so what”, then file.",
+        "Do not rewrite during triage. The note earns its shape after it has connections."
+      ]
+    },
+    {
+      "id": "skill-weekly-review",
+      "title": "Weekly review",
+      "type": "skill",
+      "summary": "Friday, 30 minutes: orphans, stale decisions, and next week’s argument.",
+      "path": "skills/weekly-review.md",
+      "updated": "2d ago",
+      "links": ["concept-spaced-recall", "concept-graph-hygiene", "skill-triage", "decision-local-first"],
+      "body": [
+        "Three passes: every orphan older than two weeks gets a link or an archive; every open decision is re-read and either closed or dated; one argument is chosen for next week and its receipts checked.",
+        "End by emptying the inbox. A Friday inbox becomes a Monday debt."
+      ]
+    },
+    {
+      "id": "skill-source-capture",
+      "title": "Source capture",
+      "type": "skill",
+      "summary": "Capture with the source URL and the sentence that made you stop.",
+      "path": "skills/source-capture.md",
+      "updated": "1w ago",
+      "links": ["concept-second-brain", "skill-triage", "decision-markdown"],
+      "body": [
+        "Every capture starts with where it came from and the exact sentence that caused it. Paraphrase later, in triage, when you know which note it belongs to.",
+        "A capture without a source is a rumour with formatting."
+      ]
+    },
+    {
+      "id": "inbox-apex-intake",
+      "title": "Apex — intake call, 12 Nov",
+      "type": "client",
+      "summary": "Raw call notes: Dwayne wants the scorecard, hates the arrival-window complaints.",
+      "path": "inbox/2025-11-12-apex-intake.md",
+      "updated": "Today, 09:12",
+      "inbox": true,
+      "links": [],
+      "body": [
+        "Dwayne: “I don’t need more reviews, I need the angry ones to stop being the first thing people read.” Called out the arrival window three times. He will send dispatch texts himself if we give him the wording.",
+        "He asked about the monthly scorecard and whether it can include response time. Wants the next report before Thanksgiving. Budget is approved through February."
+      ]
+    },
+    {
+      "id": "inbox-argument-receipts",
+      "title": "Raw idea — arguments need receipts",
+      "type": "content",
+      "summary": "A pitch claim without a linked note is a vibe. Every claim should point at its evidence.",
+      "path": "inbox/2025-11-14-argument-receipts.md",
+      "updated": "Yesterday, 18:20",
+      "inbox": true,
+      "links": [],
+      "body": [
+        "Half-formed: people trust a claim more when you can show the note behind it, not because the note is impressive but because the link proves you did the work.",
+        "Possible newsletter angle. Need a concrete example — the Apex scorecard is the obvious one, but a failed pitch would be stronger."
+      ]
+    },
+    {
+      "id": "inbox-northwind-kickoff",
+      "title": "Northwind — kickoff voice note",
+      "type": "client",
+      "summary": "Six people, three clients, scope decisions dying in Slack. Start with one folder per client.",
+      "path": "inbox/2025-11-19-northwind-kickoff.md",
+      "updated": "Yesterday, 11:05",
+      "inbox": true,
+      "links": [],
+      "body": [
+        "Kickoff went well. Their real pain is not finding notes, it is re-litigating scope. “Did we agree to include the motion work?” came up twice in forty minutes.",
+        "Proposal: one folder per client, a scope note per project, and a rule that a scope change gets a link to the message that caused it. They can live without the graph for a month."
+      ]
+    },
+    {
+      "id": "inbox-second-brain-question",
+      "title": "Question — what makes a note done?",
+      "type": "concept",
+      "summary": "Captured from a call: when is a note finished enough to stop editing?",
+      "path": "inbox/2025-11-20-note-done.md",
+      "updated": "Today, 08:47",
+      "inbox": true,
+      "links": [],
+      "body": [
+        "A client asked when a note is “done”. My answer was weak: when it has a home and three links. But that describes filing, not finished thinking.",
+        "Maybe done means: someone else could act on it without asking you a question. That is testable, and it changes what triage asks for."
+      ]
+    },
+    {
+      "id": "inbox-readwise-format",
+      "title": "Tool — Readwise export format",
+      "type": "file",
+      "summary": "Highlights export as one markdown file per source; frontmatter carries author and URL.",
+      "path": "inbox/2025-11-18-readwise.md",
+      "updated": "3d ago",
+      "inbox": true,
+      "links": [],
+      "body": [
+        "Readwise exports one file per source with author, URL, and each highlight as a blockquote. The frontmatter is clean enough to import without transformation.",
+        "If we accept this shape, source capture gets a lot cheaper. The open question is whether highlights should link to the source note or stand alone."
+      ]
+    },
+    {
+      "id": "archive-reputation-pricing-test",
+      "title": "Archive — reputation pricing test",
+      "type": "decision",
+      "summary": "Retired: the $250/mo trial tier. It attracted clients who never wrote reviews.",
+      "path": "archive/2025-06-pricing-test.md",
+      "updated": "5w ago",
+      "links": ["product-pricing", "product-reputation"],
+      "body": [
+        "The trial tier ran for three months. Four of five signups never sent a single review request, and two churned at month two. The price was not the problem; the commitment was.",
+        "Retired in favour of the paid audit. Kept as an example of a discount that changed the customer, not the conversion."
+      ]
+    }
+  ]
+}

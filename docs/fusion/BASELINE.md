@@ -149,6 +149,11 @@ The desk proxies these through Vite (`server.proxy`) for both the root keys `/li
 An edited copy of `public/brain.json` moves every screenshot and every eval number; treat
 the hash above as part of the baseline.
 
+The seed is exported verbatim to `docs/fusion/baseline/vault.json` (top-level `vault` and
+`notes`, byte-identical to `public/brain.json`, sha256
+`6bb9c5f9cf0c744890a06a09eb1871dd9f41524c4a2bf2134d1d5397f9c30318`), so F1 can diff the
+data it serves against this baseline without re-reading the seed from the running app.
+
 ## 5. Visual baseline
 
 Nine surfaces, three widths: `desk`, `graph`, `memory`, `inbox`, `library`, `recall`,
@@ -165,7 +170,34 @@ per view, saved into `docs/fusion/baseline/`:
 3. Save each screenshot as `docs/fusion/baseline/<surface>-<width>.png`.
 4. Re-run after any change that touches layout, and diff against these files.
 
-The results of the capture are recorded in §5.1.
+### 5.1 Capture results
+
+Nine surfaces (`#/desk` and `#/inbox` render the same desk, `App.tsx:505`), three widths,
+27 files. All 27 open as images at the width in their name, with 27 distinct sha256 and a
+full tonal range (none blank). No page errors and no console errors on any surface. The
+only failed request is the aborted goals fetch described in §6.
+
+| Surface | 390 | 768 | 1440 | Recorded findings |
+|---|---|---|---|---|
+| `desk` | `desk-390.png` | `desk-768.png` | `desk-1440.png` | 36 text items under 12 px at 390 |
+| `inbox` | `inbox-390.png` | `inbox-768.png` | `inbox-1440.png` | same desk with triage revealed; 36 text items under 12 px at 390 |
+| `library` | `library-390.png` | `library-768.png` | `library-1440.png` | 71 text items under 12 px at 390 |
+| `recall` | `recall-390.png` | `recall-768.png` | `recall-1440.png` | 7 text items under 12 px at 390 |
+| `memory` | `memory-390.png` | `memory-768.png` | `memory-1440.png` | 134 text items under 12 px at 390; at 1440 an axe moderate: a scrollable region is not keyboard-focusable |
+| `graph` | `graph-390.png` | `graph-768.png` | `graph-1440.png` | 27 text items under 12 px at 390; at 1440 **blocking**: one node label is covered by an element, and axe serious: interactive controls are nested |
+| `librarian` | `librarian-390.png` | `librarian-768.png` | `librarian-1440.png` | 148 text items under 12 px at 390 (the densest surface) |
+| `wiki` | `wiki-390.png` | `wiki-768.png` | `wiki-1440.png` | 58 text items under 12 px at 390 |
+| `deck` | `deck-390.png` | `deck-768.png` | `deck-1440.png` | clipped text at every width (`REVENUE`, `$1,074,000`, `Jan 25` at 1440); 637 text items under 12 px at 390; 25 serious axe findings at 1440 (4 buttons without text, 20 form elements without labels, 1 select without a name) and 10 moderate |
+
+None of this was introduced by F0: the desk moved from `/` to `/desk/` with the same
+markup. Recorded so F1 can diff against it and so a later phase fixes them on purpose.
+
+PLAN §12 records 13 overlapping text boxes in the Memory Files panel (`UtilityDock.tsx`)
+at 1440. Re-measured this run, `#/memory` at 1440 reports 0 overlaps, 0 clipped text and
+0 low-contrast text, but the Files panel is a tab of the right dock and starts closed; the
+`]` shortcut did not open it in a fresh headless profile, so the dock-open case is carried
+from PLAN §12 and was not re-measured here.
+
 
 ## 6. Known gaps at baseline
 
@@ -177,7 +209,10 @@ The results of the capture are recorded in §5.1.
   database has no relations yet, so a gateway **with** `DATABASE_URL` would answer `500`
   until `prisma/memory.sql` is applied.
 - `/traces` needs `LIBRARIAN_TRACE_TOKEN`; without it the deck's trace panel is empty.
-- The deck clips two labels at 1280 px wide (`$845,125`, `BURN`); recorded, not fixed.
+- The deck clips labels at every width (`REVENUE`, `$1,074,000`, `Jan 25` at 1440) and
+  carries 25 serious accessibility findings; the graph view has one covered control and a
+  nested-interactive finding at 1440. Recorded in §5.1, not fixed — F0 changes hosting, not
+  markup.
 - No CI exists yet: `.github/` is absent. F0-03 adds the workflow (PLAN §13).
 
 ## 7. What later phases must not regress
