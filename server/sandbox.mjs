@@ -34,11 +34,17 @@ const IPV4_BLOCKED = [
   ["192.168.0.0", 16],
 ];
 
+// A command longer than this is refused outright: no genuine sandbox command
+// needs it, and refusing is the fail-closed direction.
+export const MAX_COMMAND_CHARS = 8000;
+
+const RM_REASON = "recursive or forced delete (rm -r/-f)";
+const OVER_CAP_REASON = `command exceeds MAX_COMMAND_CHARS (${MAX_COMMAND_CHARS})`;
+
 // Commands that can destroy data or escalate privileges are held for a human
 // decision before they touch the sandbox. Matched on word boundaries so
 // "sudo" inside "pseudonym" or a path does not trip the gate.
 const DANGEROUS_COMMANDS = [
-  { pattern: /\brm\s+(-[a-z]*[rf][a-z]*\s+)+/, riskLevel: "critical", reason: "recursive or forced delete (rm -r/-f)" },
   { pattern: /\bmkfs(\.\w+)?\b/, riskLevel: "critical", reason: "filesystem format (mkfs)" },
   { pattern: /\bdd\s+[^\n]*\bof=\/dev\//, riskLevel: "critical", reason: "raw device write (dd of=/dev/...)" },
   { pattern: /\b(shutdown|reboot|halt|init\s+0|init\s+6)\b/, riskLevel: "high", reason: "power or reboot control" },
@@ -55,6 +61,12 @@ const DANGEROUS_TOKENS = [
 
 export function classifyCommandRisk(command) {
   const text = String(command ?? "");
+  if (text.length > MAX_COMMAND_CHARS) {
+    return { dangerous: true, riskLevel: "critical", reason: OVER_CAP_REASON };
+  }
+  if (isRecursiveOrForcedDelete(text)) {
+    return { dangerous: true, riskLevel: "critical", reason: RM_REASON };
+  }
   for (const { pattern, riskLevel, reason } of DANGEROUS_COMMANDS) {
     if (pattern.test(text)) return { dangerous: true, riskLevel, reason };
   }
@@ -64,14 +76,52 @@ export function classifyCommandRisk(command) {
   return { dangerous: false, riskLevel: "low", reason: "" };
 }
 
+// rm flags arrive in any order ("rm -v -rf", "rm --force"), so a pattern that
+// requires them directly after "rm" misses real recursive deletes and
+// backtracks quadratically on a long flag train. Parse the argument run as
+// tokens instead; "--" ends the flags, and the first non-flag operand ends
+// the options in practice.
+//
+// Shell operators and quoting glue "rm" to what precedes it ("a;rm", "$(rm",
+// 'bash -c "rm"'), so break on them before splitting. This is a denylist
+// heuristic, not a shell parser: quoted text is flattened too, so
+// echo 'rm -rf' gates as well.
+const TOKEN_BREAKS = /[;|&()`$"']/g;
+
+function isRecursiveOrForcedDelete(text) {
+  const tokens = text.replace(TOKEN_BREAKS, " ").split(/\s+/);
+  for (let index = 0; index < tokens.length; index += 1) {
+    if (!/(^|\/)rm$/.test(tokens[index])) continue;
+    for (let i = index + 1; i < tokens.length; i += 1) {
+      const arg = tokens[i];
+      if (!arg || arg === "--" || arg === "-" || !arg.startsWith("-")) break;
+      if (arg.startsWith("--")) {
+        const flag = arg.slice(2);
+        if (flag === "recursive" || flag === "force") return true;
+      } else if (/[rRf]/.test(arg.slice(1))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function shellQuote(value) {
   return `'${String(value).replace(/'/g, "'\\''")}'`;
 }
 
+// WHATWG IPv4 literals take one to four parts: the last part fills the bytes
+// the earlier ones leave, so "127.1" means 127.0.0.1 and "0x7f.0.0.1" means the
+// same. A host that does not parse this way is not an IPv4 address at all.
 function ipv4Value(host) {
-  const parts = host.split(".").map(Number);
-  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return null;
-  return parts.reduce((value, part) => value * 256 + part, 0);
+  const text = host.endsWith(".") ? host.slice(0, -1) : host;
+  const parts = text.split(".");
+  if (parts.length > 4 || parts.some((part) => !/^(?:0x[0-9a-f]+|\d+)$/i.test(part))) return null;
+  const values = parts.map(Number);
+  const last = values.pop();
+  if (values.some((value) => value > 255)) return null;
+  if (!Number.isInteger(last) || last >= 2 ** (8 * (4 - values.length))) return null;
+  return values.reduce((total, value, index) => total + value * 256 ** (3 - index), last);
 }
 
 function isPrivateV4(host) {
@@ -184,8 +234,12 @@ export function createSandboxEngine({
 
   async function runCommand(sandbox, command, { timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS, cwd } = {}) {
     if (!sandbox?.commands?.run) throw new Error("no live sandbox to run in");
-    await gateCommand(command, sandbox?.sandboxId || null);
-    return runCommandRaw(sandbox, command, { timeoutMs, cwd });
+    const text = String(command ?? "");
+    if (text.length > MAX_COMMAND_CHARS) {
+      throw new Error(`refused command before execution: ${OVER_CAP_REASON}`);
+    }
+    await gateCommand(text, sandbox?.sandboxId || null);
+    return runCommandRaw(sandbox, text, { timeoutMs, cwd });
   }
 
   // The engine's own controlled actions (browse) run without the operator

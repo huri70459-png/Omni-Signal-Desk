@@ -17,6 +17,8 @@ import type { Note } from "../types";
 import { hydrateIndex, serialiseIndex } from "../indexCache";
 import { buildFileTree } from "../memory";
 import { note } from "./fixtures";
+import { hashString } from "../text";
+import { EMBED_DIM, hashedEmbed } from "../embeddings";
 
 const brain = brainJson as unknown as { notes: Note[] };
 const judged = judgedJson as unknown as { query: string; relevant: Record<string, number> }[];
@@ -275,5 +277,32 @@ describe("query vectors follow the index's embedding space", () => {
     const eight = Float32Array.from([1, 0, 0, 0, 0, 0, 0, 0]);
     expect(cosine(four, four)).toBeCloseTo(1);
     expect(cosine(four, eight)).toBe(0);
+  });
+});
+
+describe("hashed embedding collisions (P1-01)", () => {
+  it("a bucket collision is a weak vector-only hit, never a term match", () => {
+    // "aaix" and "aaud" are different words that land in the same
+    // hashedEmbed bucket (same sign), which is the collision under test.
+    const query = "aaix";
+    const body = "aaud";
+    expect(hashString(query) % EMBED_DIM).toBe(hashString(body) % EMBED_DIM);
+    expect(hashString(query) >>> 31).toBe(hashString(body) >>> 31);
+    expect(cosine(hashedEmbed(query), hashedEmbed(body))).toBeGreaterThan(0.9);
+
+    const notes = [
+      note({ id: "colliding-note", title: "Quarterly logistics", type: "concept", body: [body] }),
+      note({ id: "other-note", title: "Kitchen inventory", type: "concept", body: ["pantry shelves and spices"] }),
+    ];
+    const index = buildSearchIndex(notes);
+    const hit = searchIndexed(index, notes, query, { limit: 5 }).find(
+      (entry) => entry.note.id === "colliding-note",
+    );
+
+    expect(hit, "the colliding note must still be retrievable").toBeDefined();
+    expect(hit?.matched).toEqual([]);
+    expect(hit?.weak).toBe(true);
+    expect(hit?.reason).toBe("Weak match — no shared terms");
+    expect(hit?.reason).not.toContain("Shared terms");
   });
 });

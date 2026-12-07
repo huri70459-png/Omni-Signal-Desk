@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MAX_CODE_CHARS, assertSafeUrl, createSandboxEngine, shellQuote } from "../sandbox.mjs";
+import { classifyCommandRisk } from "../sandbox.mjs";
 
 function fakeSdk({ exitCode = 0, stdout = "ok", stderr = "", onCreate } = {}) {
   const events = { writes: [], runs: [], created: [], killed: 0 };
@@ -167,4 +168,119 @@ test("shellQuote and assertSafeUrl reject what they should", () => {
   assert.equal(assertSafeUrl("https://example.com/x").hostname, "example.com");
   assert.throws(() => assertSafeUrl("javascript:alert(1)"), /refused javascript:/);
   assert.throws(() => assertSafeUrl("not a url"), /not an absolute URL/);
+});
+
+test("rm flag order does not bypass the approval gate", () => {
+  for (const command of [
+    "rm -v -rf /tmp/x",
+    "rm -i -rf /tmp/x",
+    "rm --recursive --force /tmp/x",
+    "rm --force /tmp/x",
+  ]) {
+    const risk = classifyCommandRisk(command);
+    assert.equal(risk.dangerous, true, `${command} must be gated`);
+    assert.equal(risk.riskLevel, "critical");
+    assert.equal(risk.reason, "recursive or forced delete (rm -r/-f)");
+  }
+});
+
+test("the five original rm cases keep the reason string byte-for-byte", () => {
+  for (const command of ["rm -rf /tmp/x", "rm -fr /tmp/x", "rm -r /tmp/x", "rm -f /tmp/x", "sudo rm -rf /"]) {
+    const risk = classifyCommandRisk(command);
+    assert.equal(risk.dangerous, true, `${command} must stay gated`);
+    assert.equal(risk.riskLevel, "critical");
+    assert.equal(risk.reason, "recursive or forced delete (rm -r/-f)");
+  }
+});
+
+test("separators and quotes do not hide a recursive delete", () => {
+  const cases = [
+    ["true;rm", "true;rm -rf /tmp/x"],
+    ["cd /tmp;rm", "cd /tmp;rm -rf /tmp/x"],
+    ["echo hi|rm", "echo hi|rm -rf /tmp/x"],
+    ["(rm", "(rm -rf /tmp/x)"],
+    ["`rm", "`rm -rf /tmp/x`"],
+    ["$(rm", "$(rm -rf /tmp/x)"],
+    ["&rm", "&rm -rf /tmp/x"],
+    ['bash -c "rm"', 'bash -c "rm -rf /tmp/x"'],
+    ["sh -c 'rm'", "sh -c 'rm -rf /tmp/x'"],
+    ["rm -R", "rm -R /tmp/x"],
+    ["rm -Rv", "rm -Rv /tmp/x"],
+  ];
+  assert.equal(cases.length, 11);
+  for (const [shape, command] of cases) {
+    const risk = classifyCommandRisk(command);
+    assert.equal(risk.dangerous, true, `${shape} (${command}) must be gated`);
+    assert.equal(risk.riskLevel, "critical", shape);
+    assert.equal(risk.reason, "recursive or forced delete (rm -r/-f)", shape);
+  }
+});
+
+test("a -- before the operand still leaves rm open", () => {
+  for (const command of ["rm -- -rf /tmp/x", "rm -- --force /tmp/x", "python3 '/tmp/agent_task.py'"]) {
+    const risk = classifyCommandRisk(command);
+    assert.equal(risk.dangerous, false, `${command} must stay open`);
+    assert.equal(risk.reason, "");
+  }
+});
+
+test("the at-cap rm flag train is still gated and classifies in under 10 ms", () => {
+  const command = "rm -" + "r".repeat(7996);
+  assert.equal(command.length, 8000);
+  const started = performance.now();
+  const risk = classifyCommandRisk(command);
+  const elapsed = performance.now() - started;
+  assert.ok(elapsed < 10, `classification took ${elapsed.toFixed(1)} ms`);
+  assert.equal(risk.dangerous, true);
+  assert.equal(risk.reason, "recursive or forced delete (rm -r/-f)");
+});
+
+test("commands over MAX_COMMAND_CHARS fail closed with the cap reason", () => {
+  for (const command of ["rm -" + "r".repeat(7997), "rm -" + "r".repeat(20000)]) {
+    assert.ok(command.length > 8000);
+    const started = performance.now();
+    const risk = classifyCommandRisk(command);
+    const elapsed = performance.now() - started;
+    assert.equal(risk.dangerous, true, `an over-cap command must never be dangerous:false`);
+    assert.equal(risk.riskLevel, "critical");
+    assert.equal(risk.reason, "command exceeds MAX_COMMAND_CHARS (8000)");
+    assert.ok(elapsed < 10, `classification took ${elapsed.toFixed(1)} ms`);
+  }
+});
+
+test("runCommand refuses an over-cap command before executing it, even when approved", async () => {
+  const sdk = fakeSdk();
+  const { engine } = engineWith(sdk, { requestApproval: async () => true });
+  const { sandbox } = await engine.start({ plan: "1. clean" });
+  await assert.rejects(
+    () => engine.runCommand(sandbox, "rm -" + "r".repeat(20000)),
+    /command exceeds MAX_COMMAND_CHARS \(8000\)/,
+  );
+  assert.equal(sdk.events.runs.length, 0, "an over-cap command must never reach the sandbox");
+});
+
+test("IPv4 private ranges are read through a general dotted-quad parse, not four octets only", async () => {
+  const sdk = fakeSdk({ stdout: "200" });
+  const { engine } = engineWith(sdk);
+  const { sandbox } = await engine.start({ plan: "1. read" });
+  // WHATWG IPv4 literals may use one to four parts (the last fills the bytes
+  // the earlier ones leave) and may carry a trailing dot, so "127.1" and
+  // "0x7f.0.0.1" are both 127.0.0.1 and must be refused.
+  const privateHosts = [
+    "http://127.1/",
+    "http://127.0.1/",
+    "http://0x7f.0.0.1/",
+    "http://0177.0.0.1/",
+    "http://2130706433/",
+    "http://127.0.0.1./",
+    "http://10.1/",
+    "http://192.168.1/",
+    "http://172.16.5.4/",
+  ];
+  for (const url of privateHosts) {
+    assert.throws(() => assertSafeUrl(url), /private host/, `${url} must be refused`);
+    await assert.rejects(() => engine.browseWebInSandbox({ sandbox, url }), /private host/, `${url} must not be browsed`);
+  }
+  assert.equal(sdk.events.runs.length, 0, "no private URL may reach the sandbox");
+  assert.equal(assertSafeUrl("http://93.184.216.34./").hostname, "93.184.216.34");
 });

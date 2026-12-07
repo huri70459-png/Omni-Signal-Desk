@@ -23,6 +23,26 @@ export type GraphEdge = {
 
 export type GraphData = { nodes: GraphNode[]; edges: GraphEdge[] };
 
+/** What a fetch of the gateway's graph route means for the view. */
+export type GraphLoad =
+  | { state: "ok" }
+  | { state: "unavailable"; message: string }
+  | { state: "error"; message: string };
+
+/**
+ * The gateway answers 5xx when graph memory is not available in this
+ * deployment (503 without DATABASE_URL, 500 when a query fails) and its body
+ * carries the reason; every other non-ok answer is a request error. Both keep
+ * the server's own message instead of a status code the view would have to
+ * decode.
+ */
+export function graphLoadOutcome(status: number, body: unknown): GraphLoad {
+  if (status >= 200 && status < 300) return { state: "ok" };
+  const reported = (body as { error?: unknown } | null)?.error;
+  const message = typeof reported === "string" && reported ? reported : `the gateway answered ${status}`;
+  return status >= 500 ? { state: "unavailable", message } : { state: "error", message };
+}
+
 export type GraphPoint = { x: number; y: number };
 export type SceneNode = GraphNode & { point: GraphPoint };
 export type Scene = { nodes: SceneNode[]; edges: { edge: GraphEdge; from: GraphPoint; to: GraphPoint }[] };

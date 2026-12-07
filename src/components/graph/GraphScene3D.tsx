@@ -3,9 +3,11 @@ import {
   buildSceneModel,
   depthSet,
   heatColor,
+  isNodeVisible,
   truncate,
   type ForceSettings,
   type GraphModel,
+  type NodeVisibility,
   type Vec3,
 } from "../../lib/graph";
 import { TYPE_COLOR, type NoteType } from "../../lib/types";
@@ -216,11 +218,8 @@ export function GraphScene3D({
       const selected = selectedRef.current;
       const hovered = hoverRef.current;
       const scope = selected ? depthSet(model.adjacency, selected, Math.max(1, options.depth)) : null;
-      const visibleNodes = model.nodes.filter((node) => {
-        if (!options.filters.has(node.note.type)) return false;
-        if (options.isolate && scope && !scope.has(node.id)) return false;
-        return true;
-      });
+      const visibility: NodeVisibility = { filters: options.filters, isolate: options.isolate, scope };
+      const visibleNodes = model.nodes.filter((node) => isNodeVisible(node, visibility));
       const visibleIds = new Set(visibleNodes.map((node) => node.id));
       const pathSet = new Set(options.path ?? []);
       const matches = options.query ? queryMatches : null;

@@ -440,7 +440,7 @@ export function GraphWorkspace({
               <button
                 type="button"
                 onClick={() => setExpanded((value) => !value)}
-                className="mt-1 text-[10.5px] text-accent/80 hover:text-accent"
+                className="mt-1 text-[10.5px] text-accent underline-offset-2 hover:underline"
               >
                 {expanded ? "Show less" : "Show more"}
               </button>
@@ -727,7 +727,7 @@ export function GraphWorkspace({
         })}
       </ul>
       <div className="border-t border-white/8 px-3.5 py-2 text-[10px] text-faint">
-        {notes.filter((note) => filters.has(note.type)).length} of {notes.length} notes in view
+        {notes.filter((note) => filters.has(note.type)).length} of {notes.length} notes visible
       </div>
     </aside>
   );
