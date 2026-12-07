@@ -12,8 +12,9 @@ export const DUPLICATE_DISTANCE = 0.15;
 export const MAX_JUDGED_PAIRS = 5;
 
 // Merging copies edges onto the kept node first; without the dedupe below the
-// same relation would appear once per former duplicate.
-const MERGE_STATEMENTS = (keepId, dropId) => [
+// same relation would appear once per former duplicate. Shared with the
+// operator-driven merge in graphMemory.mjs.
+export const MERGE_STATEMENTS = (keepId, dropId) => [
   { sql: `UPDATE "MemoryEdge" SET "sourceId" = $1 WHERE "sourceId" = $2`, values: [keepId, dropId] },
   { sql: `UPDATE "MemoryEdge" SET "targetId" = $1 WHERE "targetId" = $2`, values: [keepId, dropId] },
   { sql: `DELETE FROM "MemoryEdge" WHERE "sourceId" = "targetId"`, values: [] },

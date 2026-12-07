@@ -13,7 +13,7 @@ export type Route =
   | { name: "librarian" }
   | { name: "wiki" };
 
-const MEMORY_TABS: MemoryTab[] = ["memories", "entities", "timeline"];
+const MEMORY_TABS: MemoryTab[] = ["memories", "entities", "timeline", "graph"];
 
 export function parseHash(hash: string): Route {
   const clean = hash.replace(/^#\/?/, "");

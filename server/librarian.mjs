@@ -557,6 +557,88 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  if (req.method === "POST" && url.pathname === "/approval/respond") {
+    if (!originAllowed(req)) {
+      return json(res, 403, { error: "Origin not allowed. Set LIBRARIAN_ALLOWED_ORIGINS for other hosts." });
+    }
+    if (!String(req.headers["content-type"] || "").includes("application/json")) {
+      return json(res, 415, { error: "Use content-type: application/json." });
+    }
+    let body;
+    try {
+      body = JSON.parse(await readBody(req));
+    } catch {
+      return json(res, 400, { error: "Invalid JSON body." });
+    }
+    const id = typeof body?.id === "string" ? body.id : "";
+    if (!id) return json(res, 400, { error: "id is required." });
+    if (typeof body?.approved !== "boolean") {
+      return json(res, 400, { error: "approved must be a boolean." });
+    }
+    const resolved = sandboxEngine.resolveApproval(id, body.approved);
+    if (!resolved) return json(res, 404, { error: "No pending approval with that id." });
+    return json(res, 200, { ok: true, id, approved: body.approved });
+  }
+
+  if (req.method === "GET" && url.pathname === "/approval/pending") {
+    return json(res, 200, { approvals: sandboxEngine.pendingApprovals() });
+  }
+
+  if (req.method === "GET" && url.pathname === "/graph") {
+    if (!prisma) return json(res, 503, { error: "Graph memory is disabled: no DATABASE_URL." });
+    try {
+      const limit = Number(url.searchParams.get("limit") || "") || 2_000;
+      const graph = await memory.loadGraph(limit);
+      return json(res, 200, graph);
+    } catch (error) {
+      return json(res, 500, { error: error?.message || "Failed to load graph." });
+    }
+  }
+
+  const graphNodeMatch = req.method === "POST" && url.pathname.match(/^\/graph\/node\/([^/]+)\/(\w+)$/);
+  if (graphNodeMatch) {
+    if (!originAllowed(req)) {
+      return json(res, 403, { error: "Origin not allowed. Set LIBRARIAN_ALLOWED_ORIGINS for other hosts." });
+    }
+    if (!String(req.headers["content-type"] || "").includes("application/json")) {
+      return json(res, 415, { error: "Use content-type: application/json." });
+    }
+    if (!prisma) return json(res, 503, { error: "Graph memory is disabled: no DATABASE_URL." });
+    const nodeId = decodeURIComponent(graphNodeMatch[1]);
+    const op = graphNodeMatch[2];
+    let body;
+    try {
+      body = JSON.parse(await readBody(req));
+    } catch {
+      return json(res, 400, { error: "Invalid JSON body." });
+    }
+    try {
+      if (op === "delete") {
+        return json(res, 200, await memory.deleteNode(nodeId));
+      }
+      if (op === "merge") {
+        const targetId = typeof body?.targetId === "string" ? body.targetId : "";
+        if (!targetId) return json(res, 400, { error: "targetId is required." });
+        return json(res, 200, await memory.mergeNodes(nodeId, targetId));
+      }
+      if (op === "expand") {
+        return json(res, 200, await memory.expandNode(nodeId));
+      }
+      if (op === "link") {
+        const targetId = typeof body?.targetId === "string" ? body.targetId : "";
+        if (!targetId) return json(res, 400, { error: "targetId is required." });
+        const relation = typeof body?.relation === "string" ? body.relation : "RELATED_TO";
+        const weight = Number(body?.weight) || 1;
+        return json(res, 201, await memory.linkNodes(nodeId, targetId, relation, weight));
+      }
+      return json(res, 404, { error: `Unknown node operation ${op}.` });
+    } catch (error) {
+      const message = error?.message || String(error);
+      const status = /no memory node|must exist/.test(message) ? 404 : 400;
+      return json(res, status, { error: message });
+    }
+  }
+
   if (req.method === "GET" && url.pathname.startsWith("/orchestrator/")) {
     const taskId = decodeURIComponent(url.pathname.slice("/orchestrator/".length));
     const task = getTask(taskId);

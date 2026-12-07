@@ -24,6 +24,7 @@ import { MemoryList } from "./MemoryList";
 import { EntityList } from "./EntityList";
 import { EntityDetail, MemoryDetail } from "./MemoryDetail";
 import { Timeline } from "./Timeline";
+import { KnowledgeGraphView } from "./KnowledgeGraphView";
 import { UtilityDock } from "./UtilityDock";
 import { EmptyState, Kbd } from "../ui";
 import { buildIndex } from "../../lib/brain";
@@ -462,6 +463,10 @@ export function MemoryWorkspace({
       );
     }
 
+    if (tab === "graph") {
+      return <KnowledgeGraphView />;
+    }
+
     const listPane =
       tab === "memories" ? (
         <MemoryList
@@ -650,6 +655,7 @@ export function MemoryWorkspace({
                 { id: "memories", label: "Memories", count: visibleCount },
                 { id: "entities", label: "Entities", count: baseEntities.length },
                 { id: "timeline", label: "Timeline", count: null },
+                { id: "graph", label: "Graph", count: null },
               ] as const
             ).map((entry) => (
               <button

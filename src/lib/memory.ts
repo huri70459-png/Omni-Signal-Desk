@@ -340,7 +340,7 @@ export function buildFileTree(notes: Note[]): FileNode {
 
 export type DockTab = "files" | "diff" | "details";
 export type Density = "cozy" | "compact";
-export type MemoryTab = "memories" | "entities" | "timeline";
+export type MemoryTab = "memories" | "entities" | "timeline" | "graph";
 
 export type WorkspacePrefs = {
   leftOpen: boolean;

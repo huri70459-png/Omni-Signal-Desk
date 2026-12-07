@@ -8,6 +8,7 @@
  * event into the unified telemetry queue; nothing here pretends work happened.
  */
 import { emitTelemetryEvent } from "./memoryQueue.mjs";
+import { createApprovalQueue } from "./approvalQueue.mjs";
 
 export const MAX_CODE_CHARS = 100_000;
 export const DEFAULT_COMMAND_TIMEOUT_MS = 30_000;
@@ -32,6 +33,36 @@ const IPV4_BLOCKED = [
   ["172.16.0.0", 12],
   ["192.168.0.0", 16],
 ];
+
+// Commands that can destroy data or escalate privileges are held for a human
+// decision before they touch the sandbox. Matched on word boundaries so
+// "sudo" inside "pseudonym" or a path does not trip the gate.
+const DANGEROUS_COMMANDS = [
+  { pattern: /\brm\s+(-[a-z]*[rf][a-z]*\s+)+/, riskLevel: "critical", reason: "recursive or forced delete (rm -r/-f)" },
+  { pattern: /\bmkfs(\.\w+)?\b/, riskLevel: "critical", reason: "filesystem format (mkfs)" },
+  { pattern: /\bdd\s+[^\n]*\bof=\/dev\//, riskLevel: "critical", reason: "raw device write (dd of=/dev/...)" },
+  { pattern: /\b(shutdown|reboot|halt|init\s+0|init\s+6)\b/, riskLevel: "high", reason: "power or reboot control" },
+  { pattern: /\bchmod\s+(-[a-z]+\s+)?777\s+\/(\s|$)/, riskLevel: "high", reason: "world-writable root (chmod 777 /)" },
+  { pattern: /\bchown\s+[^\n]*\s+\/(\s|$)/, riskLevel: "high", reason: "ownership change on /" },
+  { pattern: /:\(\)\s*\{\s*:\|:&\s*\}\s*;?\s*:/, riskLevel: "critical", reason: "fork bomb" },
+];
+
+const DANGEROUS_TOKENS = [
+  { token: "sudo", riskLevel: "high", reason: "privilege escalation (sudo)" },
+  { token: "curl", riskLevel: "medium", reason: "network fetch inside the sandbox (curl … | sh pipes especially)" },
+  { token: "wget", riskLevel: "medium", reason: "network fetch inside the sandbox (wget … | sh pipes especially)" },
+];
+
+export function classifyCommandRisk(command) {
+  const text = String(command ?? "");
+  for (const { pattern, riskLevel, reason } of DANGEROUS_COMMANDS) {
+    if (pattern.test(text)) return { dangerous: true, riskLevel, reason };
+  }
+  for (const { token, riskLevel, reason } of DANGEROUS_TOKENS) {
+    if (new RegExp(`\\b${token}\\b`).test(text)) return { dangerous: true, riskLevel, reason };
+  }
+  return { dangerous: false, riskLevel: "low", reason: "" };
+}
 
 export function shellQuote(value) {
   return `'${String(value).replace(/'/g, "'\\''")}'`;
@@ -95,7 +126,28 @@ export function createSandboxEngine({
   loadSdk = () => import("e2b"),
   emit = emitTelemetryEvent,
   now = Date.now,
+  requestApproval = null,
 } = {}) {
+  const approvals = requestApproval ? { requestApproval } : createApprovalQueue({ emit });
+
+  /** Holds a dangerous command for the operator; returns a refusal when rejected. */
+  async function gateCommand(command, sandboxId) {
+    const risk = classifyCommandRisk(command);
+    if (!risk.dangerous) return null;
+    if (!approvals.requestApproval) {
+      throw new Error(`refused dangerous command without an approval gate: ${risk.reason}`);
+    }
+    const approved = await approvals.requestApproval({
+      taskId: sandboxId,
+      action: "execute_command",
+      description: risk.reason,
+      riskLevel: risk.riskLevel,
+      code: command,
+    });
+    if (!approved) throw new Error(`operator rejected the command: ${risk.reason}`);
+    return risk;
+  }
+
   async function sandboxClass() {
     if (!apiKey) throw new Error("E2B_API_KEY is not set: cannot start a sandbox");
     let module;
@@ -132,6 +184,13 @@ export function createSandboxEngine({
 
   async function runCommand(sandbox, command, { timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS, cwd } = {}) {
     if (!sandbox?.commands?.run) throw new Error("no live sandbox to run in");
+    await gateCommand(command, sandbox?.sandboxId || null);
+    return runCommandRaw(sandbox, command, { timeoutMs, cwd });
+  }
+
+  // The engine's own controlled actions (browse) run without the operator
+  // gate; only agent-supplied commands go through runCommand.
+  async function runCommandRaw(sandbox, command, { timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS, cwd } = {}) {
     const startedAt = now();
     try {
       const result = await sandbox.commands.run(command, { timeoutMs, ...(cwd ? { cwd } : {}) });
@@ -202,7 +261,7 @@ export function createSandboxEngine({
   async function browseWebInSandbox({ sandbox, url, timeoutMs = 20_000 } = {}) {
     const safe = assertSafeUrl(url);
     const seconds = Math.max(1, Math.round(timeoutMs / 1000));
-    const result = await runCommand(
+    const result = await runCommandRaw(
       sandbox,
       `curl -sS -L --max-time ${seconds} -o /tmp/page.html -w '%{http_code}' ${shellQuote(safe.href)}`,
       { timeoutMs },
@@ -226,5 +285,17 @@ export function createSandboxEngine({
     return killed !== false;
   }
 
-  return { start, runCommand, writeToSandbox, executeCodeInSandbox, browseWebInSandbox, kill };
+  return {
+    start,
+    runCommand,
+    writeToSandbox,
+    executeCodeInSandbox,
+    browseWebInSandbox,
+    kill,
+    classifyCommandRisk,
+    requestApproval: approvals.requestApproval,
+    resolveApproval: approvals.resolveApproval,
+    pendingApprovals: approvals.pendingApprovals,
+    closeApprovals: approvals.closeAll,
+  };
 }

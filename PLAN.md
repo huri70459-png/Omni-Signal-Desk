@@ -381,6 +381,32 @@ The API: `POST /orchestrator` answers 202 `{taskId, response}` only after the or
 
 Proof: `node --test server/__tests__/*.test.mjs` covers the sandbox contract with an injected fake SDK (the real path needs a key), the entity merges, and the blocked/failed agent paths; `server/__tests__/orchestrator.test.mjs` drives the real HTTP route against a spawned gateway — 403, 415, 400, 202, read-back, 404 and 429. The deck check at 390/768/1440 opens the drawer, finds the mission control deck, and closes on Escape with 0 overlaps. The Postgres memory paths need `DATABASE_URL` and are not exercised without it.
 
+## 12. Memory graph ops, approvals and temporal playback
+
+CORTEX phase 3: the memory graph becomes editable from the desk, a risky sandbox command waits for a human, and the graph can be replayed over time.
+
+| Item | Files | Status |
+|---|---|---|
+| Approval queue | `server/approvalQueue.mjs` | done |
+| Sandbox dangerous-command gate | `server/sandbox.mjs` | done |
+| Approval routes | `server/librarian.mjs` (`POST /approval/respond`, `GET /approval/pending`) | done |
+| Approval overlay | `src/components/ApprovalDialog.tsx`, `src/lib/telemetryBus.ts` | done |
+| Graph ops server | `server/graphMemory.mjs` (`deleteNode`/`mergeNodes`/`expandNode`/`linkNodes`), `MemoryEdge.createdAt` | done |
+| Graph routes | `GET /graph`, `POST /graph/node/:id/{delete,merge,expand,link}` | done |
+| Graph view | `src/components/memory/KnowledgeGraphView.tsx`, mounted on the workspace Graph tab (rail and the in-page tab strip) | done |
+| Temporal playback | playback toolbar + slider in `KnowledgeGraphView`, pure filter in `src/lib/memoryGraph.ts` | done |
+| Tests | `server/__tests__/approval.test.mjs`, `server/__tests__/graphAdmin.test.mjs`, `src/lib/__tests__/memoryGraph.test.ts` | done |
+
+Approvals: a sandbox command matching the dangerous list parks on `createApprovalQueue` (60 s timeout, at most 5 pending, 4 000-char code cap) and emits `APPROVAL_REQUESTED`; the overlay answers `POST /approval/respond {id, approved}` and the sandbox resumes or refuses. `GET /approval/pending` lets a reconnecting client resync. Unknown ids answer 404.
+
+Graph ops contract: the four POST routes take the origin check (403), `content-type: application/json` (415), a JSON body (400), and answer `delete` 200 `{id, edgesRemoved}`, `merge` 200 `{keptId, droppedId}`, `expand` 200 `{node, neighbours, edges}`, `link` 201 with the created edge `{id, sourceId, targetId, relation, weight, createdAt}`. An unknown node is 404; a relation is normalised to `UPPER_SNAKE` and a blank one is 400. Linking the same pair twice upserts the same edge id, so a retried write is idempotent. `GET /graph?limit=` is capped at 2 000 nodes and answers 503 when `DATABASE_URL` is unset. The client renders that 503 as a configuration hint rather than an error, and re-reads the edge list after a merge instead of guessing it.
+
+Playback: `range`/`filterGraphByTime`/`playbackRange`/`toMillis`/`visibleLabels` in `src/lib/memoryGraph.ts` are pure; the view advances a cursor with a 120 ms interval scaled by 1×/4×/16× speed, pauses at the end, and `Back to live` drops the cursor. Nodes carry `createdAt`, so a replay hides memories that did not exist at that instant. Right-click or tap a node for Expand / Merge with… / Link to… / Delete. `visibleLabels` drops a caption whose box would sit on one already placed (the node behind an open menu always keeps its label), so a dense cluster never prints two labels on top of each other.
+
+Proof: `node --test server/__tests__/{approval,graphAdmin}.test.mjs` (6 graph tests, approval suite) and `npx vitest run src/lib/__tests__/memoryGraph.test.ts` (17) pass. The routes were also driven against a real local Postgres 15 cluster: `GET /graph` returned the seeded rows with `createdAt`, `expand` 200, `link` 201 (a repeat link upserts the same id), `delete` 200 with the row gone, `merge` 200 with the dropped row and its self-edge removed, unknown node 404, `text/plain` 415, missing `Origin` 403. `npx prisma generate` must run after a schema change: the checked-in client predated `MemoryEdge.createdAt` and `/graph` answered 500 until it was regenerated. The local cluster has no pgvector, so `recallMemory`/`writeBackToMemory` (the `<=>` paths) stay unexercised; they need `DATABASE_URL` pointing at a database with the `vector` extension.
+
+Open finding: at 1440 the browser check reports 13 overlapping text boxes in the Files panel (`UtilityDock.tsx`, which has no diff against `main`) — the folder/file rows `VIDEO — script outline`, `youtube`, `YouTube channel`, `decisions`, the three `Decision — …` notes and `inbox`. The graph view itself reports 0 overlaps, 0 clipped text and 0 low-contrast text at 390/768/1440, and 0 on phone and tablet for the panel.
+
 ## Appendix — v1 shipped record
 
 Phases 1–3 (desk/triage/graph/search, recall/threads/review, markdown vault import and write-back) are implemented and were verified at the time: typecheck, build, unit tests and browser runs at 1440/1024/390, plus fixture-level markdown round-trips. The real OS folder picker was never driven end-to-end in a browser check; that one manual pass is listed as a v1 limit below.

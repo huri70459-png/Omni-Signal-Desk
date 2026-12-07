@@ -12,6 +12,7 @@ import { CommandPalette } from "./components/CommandPalette";
 import { CaptureDialog } from "./components/CaptureDialog";
 import { VaultDialog } from "./components/VaultDialog";
 import { CommandDeck } from "./components/CommandDeck";
+import { ApprovalDialog } from "./components/ApprovalDialog";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Toasts, type ToastData, type ToastTone } from "./components/Toasts";
 import { EmptyState, ErrorState, SkeletonDesk } from "./components/ui";
@@ -874,6 +875,7 @@ export default function App() {
       <CaptureDialog open={captureOpen} onClose={() => setCaptureOpen(false)} onSave={captureNote} />
 
       <CommandDeck open={deckOpen} onClose={() => setDeckOpen(false)} />
+      <ApprovalDialog />
 
       <Toasts toasts={toasts} onDismiss={dismissToast} />
     </div>

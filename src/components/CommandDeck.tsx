@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ExternalLink, MonitorPlay, X } from "lucide-react";
+import { subscribeTelemetry, useTelemetryStatus } from "../lib/telemetryBus";
 
 const DECK_SRC = "/CORTEX-ULTRON.html";
 
@@ -8,12 +9,10 @@ export function CommandDeck({ open, onClose }: { open: boolean; onClose: () => v
   const closeRef = useRef<HTMLButtonElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [loaded, setLoaded] = useState(false);
-  const [feed, setFeed] = useState<"connecting" | "live" | "offline">("offline");
+  const feed = useTelemetryStatus();
 
   useEffect(() => {
     if (!open) return;
-    const source = new EventSource("/telemetry");
-    setFeed("connecting");
     const post = (message: unknown) => {
       try {
         frameRef.current?.contentWindow?.postMessage(message, window.location.origin);
@@ -21,23 +20,13 @@ export function CommandDeck({ open, onClose }: { open: boolean; onClose: () => v
         /* frame not mounted yet */
       }
     };
-    source.onopen = () => setFeed("live");
-    source.onmessage = (event) => {
-      setFeed("live");
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(event.data);
-      } catch {
-        return;
-      }
+    post({ type: "CONNECTED" });
+    // One shared EventSource (src/lib/telemetryBus.ts): the gateway drains its
+    // queue per connection, so a second stream would steal the deck's events.
+    return subscribeTelemetry((event) => {
       post({ type: "CONNECTED" });
-      post(parsed);
-    };
-    source.onerror = () => setFeed("offline");
-    return () => {
-      source.close();
-      setFeed("offline");
-    };
+      post(event);
+    });
   }, [open]);
 
   useEffect(() => {

@@ -28,6 +28,7 @@ model MemoryEdge {
   targetId  String
   relation  String   // e.g., 'USES_TECH', 'RESOLVED_BY', 'RELATED_TO'
   weight    Float    @default(1.0)
+  createdAt DateTime @default(now()) // temporal playback: when the relation was observed
 
   source MemoryNode @relation("Source", fields: [sourceId], references: [id], onDelete: Cascade)
   target MemoryNode @relation("Target", fields: [targetId], references: [id], onDelete: Cascade)

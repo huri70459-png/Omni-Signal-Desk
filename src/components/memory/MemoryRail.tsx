@@ -10,6 +10,7 @@ import {
   Pin,
   RotateCcw,
   Search,
+  Share2,
   Users,
 } from "lucide-react";
 import { Logo, Kbd } from "../ui";
@@ -46,6 +47,7 @@ const VIEWS: { id: MemoryTab; label: string; icon: typeof LayoutGrid }[] = [
   { id: "memories", label: "Memories", icon: BrainCircuit },
   { id: "entities", label: "Entities", icon: Users },
   { id: "timeline", label: "Timeline", icon: CalendarClock },
+  { id: "graph", label: "Graph", icon: Share2 },
 ];
 
 export function MemoryRail({
