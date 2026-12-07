@@ -440,8 +440,9 @@ input[type=checkbox]{width:15px;height:15px;accent-color:var(--p);cursor:pointer
 .fstage .fc{position:absolute;right:0;top:50%;transform:translateY(-50%);font-family:var(--mono);font-size:10px;color:var(--dim)}
 /* activity feed */
 .feed{display:flex;flex-direction:column;max-height:340px;overflow-y:auto}
-.frow{display:flex;gap:11px;padding:10px 2px;border-bottom:1px solid var(--line);animation:feedin .4s cubic-bezier(.3,1,.3,1) both}
-@keyframes feedin{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.frow{display:flex;gap:11px;padding:10px 2px;border-bottom:1px solid var(--line);animation:feedin .4s ease-out both}
+@keyframes feedin{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.frow{animation:none}}
 .frow:last-child{border-bottom:none}
 .frow .fi{width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex:none;font-size:12px;border:1px solid}
 .frow .fb{flex:1;min-width:0}
@@ -1696,7 +1697,7 @@ const dFmt=d=>d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
 const dISO=d=>d.toISOString().slice(0,10);
 const initials=n=>n.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
 const AVHUES=['#38bdf8','#8b5cf6','#ff2e63','#ffb020','#2dd4bf','#4ade80','#f472b6','#ff7847'];
-function avColor(n){let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))>>>0;return AVHUES[h%AVHUES.length]}
+function avColor(n){let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))>>>0;const v=AVHUES[h%AVHUES.length];const m=v.slice(1).match(/../g).map(x=>Math.round(parseInt(x,16)*.5));return '#'+m.map(x=>x.toString(16).padStart(2,'0')).join('')}
 const av=(n,lg)=>'<span class="av'+(lg?' lg':'')+'" style="background:'+avColor(n)+'" title="'+esc(n)+'">'+initials(n)+'</span>';
 function visible(el){if(!el)return false;const r=el.getBoundingClientRect();return r.top<innerHeight&&r.bottom>0}
 function tween(el,to,f,dur){
