@@ -19,9 +19,11 @@ import {
   depthSet,
   fitTransform,
   heatColor,
+  isNodeVisible,
   truncate,
   type ForceSettings,
   type GraphModel,
+  type NodeVisibility,
   type Position,
 } from "../../lib/graph";
 import { TYPE_COLOR, type NoteType } from "../../lib/types";
@@ -206,11 +208,8 @@ export function GraphCanvas2D({
   }, [model, selectedId, depth]);
 
   const visibleNodes = useMemo(() => {
-    return nodesArray.filter((node) => {
-      if (!filters.has(node.note.type)) return false;
-      if (isolate && localScope && !localScope.has(node.id)) return false;
-      return true;
-    });
+    const state: NodeVisibility = { filters, isolate, scope: localScope };
+    return nodesArray.filter((node) => isNodeVisible(node, state));
   }, [nodesArray, filters, isolate, localScope]);
 
   const visibleIds = useMemo(() => new Set(visibleNodes.map((node) => node.id)), [visibleNodes]);

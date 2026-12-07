@@ -11,7 +11,7 @@ import {
 } from "d3-force";
 import { suggestLinks } from "./brain";
 import { updatedAt } from "./time";
-import type { Note } from "./types";
+import type { Note, NoteType } from "./types";
 
 export type GraphNodeInfo = {
   id: string;
@@ -281,6 +281,26 @@ export function depthSet(
     if (frontier.length === 0) break;
   }
   return seen;
+}
+
+/* ---------- visibility, shared by both renderers ---------- */
+
+export type NodeVisibility = {
+  filters: Set<NoteType>;
+  isolate: boolean;
+  scope: Set<string> | null;
+};
+
+export type VisibleNode = Pick<GraphNodeInfo, "id" | "note">;
+
+/**
+ * A node is visible when its type is on and, while isolating, it sits inside
+ * the depth scope of the selection. A query dims; it never hides.
+ */
+export function isNodeVisible(node: VisibleNode, state: NodeVisibility): boolean {
+  if (!state.filters.has(node.note.type)) return false;
+  if (state.isolate && state.scope && !state.scope.has(node.id)) return false;
+  return true;
 }
 
 export function shortestPath(

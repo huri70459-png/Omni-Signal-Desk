@@ -1,3 +1,5 @@
+import canvas2dSource from "../../components/graph/GraphCanvas2D.tsx?raw";
+import scene3dSource from "../../components/graph/GraphScene3D.tsx?raw";
 import { describe, expect, it } from "vitest";
 import {
   buildGraph,
@@ -8,13 +10,13 @@ import {
   explainPath,
   fitTransform,
   heatColor,
+  isNodeVisible,
   nodeRadius,
   shortestPath,
   truncate,
   withinDays,
 } from "../graph";
 import { note } from "./fixtures";
-import type { SceneNode } from "../graph";
 import type { NoteType } from "../types";
 
 const a = note({ id: "a", title: "A", links: ["b", "c"] });
@@ -298,24 +300,23 @@ describe("2D and 3D read the same graph (P5-06)", () => {
     ["query only dims", { filters: new Set(allTypes), isolate: false, depth: 2, query: "gamma", selected: null }],
   ];
 
-  // The rule both renderers implement: a node is visible when its type is on
-  // and, while isolating, it is inside the depth scope of the selection. An
-  // edge is visible when both endpoints are. A query only dims, never hides.
-  const visibleWith = (rule: (node: SceneNode, state: State, scope: Set<string> | null) => boolean) =>
-    (_name: string, state: State) => {
-      const scope = state.selected ? depthSet(model.adjacency, state.selected, Math.max(1, state.depth)) : null;
-      const ids = new Set(scene2d.nodes.filter((node) => rule(node, state, scope)).map((node) => node.id));
-      const edges = model.edges
-        .filter((edge) => ids.has(edge.a) && ids.has(edge.b))
-        .map((edge) => [edge.a, edge.b].sort().join("~"))
-        .sort();
-      return { ids: [...ids].sort(), edges };
-    };
-
-  const componentRule = (node: SceneNode, state: State, scope: Set<string> | null): boolean =>
-    state.filters.has(node.note.type) && !(state.isolate && scope !== null && !scope.has(node.id));
-
-  const genuine = visibleWith(componentRule);
+  // The rule lives in src/lib/graph and both renderers call it: a node is
+  // visible when its type is on and, while isolating, it is inside the depth
+  // scope of the selection. An edge is visible when both endpoints are. A
+  // query only dims, never hides.
+  const visibleIn = (state: State) => {
+    const scope = state.selected ? depthSet(model.adjacency, state.selected, Math.max(1, state.depth)) : null;
+    const ids = new Set(
+      scene2d.nodes
+        .filter((node) => isNodeVisible(node, { filters: state.filters, isolate: state.isolate, scope }))
+        .map((node) => node.id),
+    );
+    const edges = model.edges
+      .filter((edge) => ids.has(edge.a) && ids.has(edge.b))
+      .map((edge) => [edge.a, edge.b].sort().join("~"))
+      .sort();
+    return { ids: [...ids].sort(), edges };
+  };
 
   it("builds identical nodes and edges for the 2D and 3D option sets", () => {
     expect(scene3d.nodes.map((node) => node.id).sort()).toEqual(scene2d.nodes.map((node) => node.id).sort());
@@ -340,17 +341,22 @@ describe("2D and 3D read the same graph (P5-06)", () => {
       "query only dims": { ids: ["a", "b", "c", "d", "hub"], edges: ["a~hub", "b~c", "b~hub", "c~hub"] },
     };
     for (const [name, state] of states) {
-      expect(genuine(name, state)).toEqual(expected[name]);
+      expect(visibleIn(state)).toEqual(expected[name]);
     }
     // A query never removes nodes from the scene.
-    expect(genuine("query only dims", states[4][1]).ids).toEqual(genuine("every type, nothing selected", states[0][1]).ids);
+    expect(visibleIn(states[4][1]).ids).toEqual(visibleIn(states[0][1]).ids);
   });
 
-  it("the comparison notices a renderer that drops the type filter", () => {
-    const diverged = visibleWith(
-      (node, state, scope) => !(state.isolate && scope !== null && !scope.has(node.id)),
-    );
-    const failures = states.filter(([name, state]) => JSON.stringify(diverged(name, state)) !== JSON.stringify(genuine(name, state)));
-    expect(failures.map(([name]) => name)).toEqual(["one type switched off"]);
+  it("both renderers take the rule from src/lib/graph instead of keeping a copy", () => {
+    const renderers: [string, string][] = [
+      ["GraphCanvas2D.tsx", canvas2dSource],
+      ["GraphScene3D.tsx", scene3dSource],
+    ];
+    for (const [file, source] of renderers) {
+      expect(source, file).toMatch(/import \{[^}]*\bisNodeVisible\b/);
+      expect(source, file).toMatch(/\bisNodeVisible\(/);
+      expect(source, file).not.toMatch(/!local?Scope\.has\(node\.id\)/);
+      expect(source, file).not.toMatch(/filters\.has\(node\.note\.type\)\)\s*return false/);
+    }
   });
 });
