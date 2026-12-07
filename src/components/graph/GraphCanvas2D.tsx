@@ -424,7 +424,7 @@ export function GraphCanvas2D({
         onPointerCancel={onPointerUp}
         onContextMenu={(event) => event.preventDefault()}
         aria-label={`Graph of ${model.nodes.length} notes and ${model.linkCount} connections`}
-        role="img"
+        role="group"
       >
         <defs>
           {[...new Set(model.nodes.map((node) => node.note.type))].map((type) => (
