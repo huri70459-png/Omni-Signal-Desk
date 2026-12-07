@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import graphMemorySource from "../../../server/graphMemory.mjs?raw";
-import entityResolutionSource from "../../../server/entityResolution.mjs?raw";
+import graphMemorySource from "../../../packages/core/src/graphMemory.mjs?raw";
+import entityResolutionSource from "../../../packages/core/src/entityResolution.mjs?raw";
 import { LIVE_GRAPH_EVENTS } from "../../components/memory/KnowledgeGraphView";
 
 // Read-side chatter: a recall or a note write-back leaves the graph's shape as it was.

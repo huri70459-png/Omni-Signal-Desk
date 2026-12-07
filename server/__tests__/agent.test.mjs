@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { runAgent } from "../agent.mjs";
-import { activeTasks, createTask, listTasks, TTL_MS, updateTask } from "../tasks.mjs";
+import { activeTasks, createTask, listTasks, TTL_MS, updateTask } from "../../packages/core/src/tasks.mjs";
 
 const fresh = (prompt = "ship the deck") => {
   const id = `t_${Math.random().toString(36).slice(2)}`;

@@ -5,7 +5,7 @@ import {
   createEntityResolver,
   judgePrompt,
   parseVerdict,
-} from "../entityResolution.mjs";
+} from "../../packages/core/src/entityResolution.mjs";
 
 const PAIR = {
   keepId: "n_old",
