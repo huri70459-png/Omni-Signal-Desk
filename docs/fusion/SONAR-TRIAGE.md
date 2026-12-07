@@ -51,16 +51,19 @@ project total.
 Two named findings for later work:
 
 - `css:S9424` — `public/CORTEX-ULTRON.html:273`, "Unknown value `5` for
-  property `r`". A real CSS value error in the served deck (the SVG rect
-  radius shorthand), unrelated to duplication. The same rule fires on the
-  deleted copies at line 262.
+  property `r`". Not a value error: `r` is an SVG geometry property and a
+  unitless `5` is a valid length, so mark it "won't fix" in SonarCloud.
+  Measured in Chrome: `CSS.supports("r", "5")` is true, the rect computes
+  `r: 5px`, and the hover transition from `3px` to `5px` runs. Firefox and
+  Safari were not verified. The same rule fires on the deleted copies at
+  line 262.
 - `javascript:S2871` — `server/librarian.mjs:376`, "Provide a compare
   function to avoid sorting elements alphabetically". A default `Array.sort`
   on strings; worth a numeric/locale compare when that call site is next
   touched.
 
-Both are for the follow-up tasks (P2), not for F0-R1: this branch changes no
-behaviour in either file.
+Only the second is for the follow-up tasks (P2), not for F0-R1: this branch
+changes no behaviour in `server/librarian.mjs`.
 
 ## Why deleting the copies lowers duplication
 
